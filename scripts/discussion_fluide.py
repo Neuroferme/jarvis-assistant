@@ -3758,7 +3758,7 @@ def traiter_commande(txt):
         return
 
     # --- etat du PC ---
-    if _contient(dem, "vram", "mémoire vidéo", "memoire video", "carte graphique", "température", "temperature") and not _contient(dem, "m?t?o", "meteo", "demain", "matin", "soir", "dehors", "hautmont", "france", "semaine"):
+    if _contient(dem, "vram", "mémoire vidéo", "memoire video", "carte graphique", "température", "temperature") and not _contient(dem, "m?t?o", "meteo", "demain", "matin", "soir", "dehors", "france", "semaine"):
         _action("evolution_pro", "verifier_vram_rtx4060", parler)
         return
     if _contient(dem, "diagnostic", "comment va mon pc", "état du pc", "etat du pc", "état de mon pc", "etat de mon pc",

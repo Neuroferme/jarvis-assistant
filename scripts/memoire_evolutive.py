@@ -9,10 +9,10 @@ MEMOIRE_DEFAUT = {
         "Voix préférée : masculine posée (HenriNeural)."
     ],
     "technique": [
-        "Dossier principal des scripts Jarvis : {{INSTALL}}\\scripts",
-        "Dossier de sauvegarde sécurisée : {{BACKUP}}",
+        "Dossier principal des scripts Jarvis : {{INSTALL2}}\\scripts",
+        "Dossier de sauvegarde sécurisée : {{BACKUP2}}",
         "Serveur LLM local : LM Studio sur http://localhost:1234 avec le modèle qwen3.5-4b",
-        "Bureau Windows réel : {{DESKTOP}}",
+        "Bureau Windows réel : {{DESKTOP2}}",
         "Réglage micro optimal à 30 cm : niveau Windows à 71% et seuil vocal à 0.048."
     ],
     "procedurale": {},
