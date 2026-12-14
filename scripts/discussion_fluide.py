@@ -1357,6 +1357,45 @@ _PROTEGES_BUREAU = ("image", "jeux", "informatique", "logiciel", "dossier perso"
                     "ia assistant personnel", "logs", "projet jeu neuroferme", "projet jeu hellisfullfrance")
 
 
+def _vider_corbeille():
+    """'vide la corbeille' : demande confirmation (c'est definitif), puis vide la corbeille Windows."""
+    class _RBI(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint32), ("taille", ctypes.c_int64), ("nb", ctypes.c_int64)]
+    nb = None
+    try:
+        info = _RBI()
+        info.cbSize = ctypes.sizeof(_RBI)
+        if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info)) == 0:
+            nb = int(info.nb)
+    except Exception:
+        nb = None
+    if nb == 0:
+        parler("La corbeille est déjà vide, Virus.")
+        return
+
+    def faire():
+        try:
+            r = ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7)      # sans fenetre, sans question, sans bruit
+        except Exception:
+            r = -1
+        try:
+            info2 = _RBI()
+            info2.cbSize = ctypes.sizeof(_RBI)
+            reste = int(info2.nb) if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info2)) == 0 else None
+        except Exception:
+            reste = None
+        if reste == 0 or (reste is None and r == 0):
+            log("Corbeille videe")
+            parler("C'est fait, la corbeille est vidée, Virus.")
+        else:
+            log("Corbeille : vidage echoue (code %s, reste %s)" % (r, reste))
+            parler("Je n'ai pas réussi à vider la corbeille, Virus.")
+
+    _a_confirmer["action"] = faire
+    _a_confirmer["expire"] = time.time() + 60
+    parler("Tu confirmes que je vide la corbeille, Virus ?%s Ce sera définitif." % ((" Elle contient %d éléments." % nb) if nb else ""))
+
+
 def _preparer_suppression(dem):
     """'supprime le dossier test sur le bureau' : on cherche, on demande confirmation, puis CORBEILLE (jamais definitif)."""
     d = re.sub(r"\b(?:sur|dans|au|à|depuis|de|du)\s+(?:le\s+|mon\s+|ton\s+)?bureau\b", " ", dem)
@@ -3698,6 +3737,11 @@ def traiter_commande(txt):
     if "heure" in dem:
         now = datetime.datetime.now()
         parler("Il est %d heures %d, Virus." % (now.hour, now.minute))
+        return
+
+    # --- vider la corbeille (confirmation, definitif) ---
+    if "corbeille" in dem and re.search(r"\b(vide|vides|vider|videz|nettoie|nettoyer|supprime|efface|effacer)\b", dem):
+        _vider_corbeille()
         return
 
     # --- supprimer un dossier / fichier du bureau (corbeille, avec confirmation) ---
