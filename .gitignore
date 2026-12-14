@@ -1,0 +1,7 @@
+reglages_assistant.json
+memoire_jarvis.json
+*.log
+*.txt
+*.bak*
+profil_*/
+__pycache__/
