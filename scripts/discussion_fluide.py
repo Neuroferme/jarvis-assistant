@@ -1044,6 +1044,7 @@ def _demarrer_playlist_par_clic():
         u.GetWindowRect(h, ctypes.byref(r))
         cachee = r.left < -10000
         if cachee:      # on la ramene sur l'ecran, sans changer son focus
+            u.ShowWindow(h, 9)                                  # si elle etait reduite dans la barre des taches, on la remet
             u.SetWindowPos(h, 0, 200, 100, 0, 0, 0x0011)      # meme taille, au premier plan, sans prendre le focus
             time.sleep(1.5)
         u.GetWindowRect(h, ctypes.byref(r))
@@ -1051,15 +1052,23 @@ def _demarrer_playlist_par_clic():
         if asyncio.run(_joue()):
             log("Playlist : la musique joue deja, pas de clic")
         else:
+            ec_l, ec_h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+            cx, cy = l + int(w * 0.53), t + int(hh * 0.66)
+            if not (30 < cx < ec_l - 30 and 30 < cy < ec_h - 30):
+                log("Playlist : clic annule, la fenetre YouTube n'est pas sur l'ecran (position %s,%s taille %sx%s)" % (l, t, w, hh))
+                return
             import pyautogui
             u.SetForegroundWindow(h)
             time.sleep(0.6)
             ancien = pyautogui.position()
-            x, y = l + int(w * 0.53), t + int(hh * 0.66)      # le gros bouton lecture au milieu de la video
+            x, y = cx, cy                                       # le gros bouton lecture au milieu de la video
             pyautogui.click(x, y)
             log("Playlist : clic sur le lecteur en", x, y)
             time.sleep(2.5)
-            pyautogui.moveTo(ancien[0], ancien[1])
+            try:
+                pyautogui.moveTo(ancien[0], ancien[1])
+            except Exception:
+                pass
             if not asyncio.run(_joue()):
                 log("Playlist : la musique ne joue toujours pas apres le clic (fenetre laissee visible)")
                 return
