@@ -249,6 +249,81 @@ def demander_ville():
     return False
 
 
+def _icone(chemin, couleur_hex):
+    """Dessine l'icone (anneaux + onde quantique, comme l'avatar) avec la couleur de l'assistant. Faux si PIL manque."""
+    try:
+        import colorsys, math
+        from PIL import Image, ImageDraw, ImageFilter
+        h = couleur_hex if re.fullmatch(r"#[0-9a-fA-F]{6}", couleur_hex or "") else "#00e5ff"
+        r, g, b = int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+        hh, ss, vv = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        r2, g2, b2 = colorsys.hsv_to_rgb((hh - 0.07) % 1.0, min(1.0, ss * 1.05), vv)
+        c1, c2 = (r, g, b), (int(r2 * 255), int(g2 * 255), int(b2 * 255))
+        T = 512
+        cx = cy = T // 2
+        net = Image.new("RGB", (T, T), (0, 0, 0))
+        d = ImageDraw.Draw(net)
+        for k in range(6):
+            r0 = 70 + k * 28
+            a = 0.07 * (1 + 0.15 * k)
+            ph = 0.7 * (k + 1) * (1 if k % 2 == 0 else -1)
+            pts = []
+            for i in range(181):
+                th = 2 * math.pi * i / 180
+                rr = r0 * (1 + a * (math.sin(3 * th + ph) + 0.6 * math.sin(5 * th - 1.7 * ph) + 0.35 * math.sin(8 * th + 0.9 * ph)))
+                pts.append((cx + rr * math.cos(th), cy + rr * math.sin(th)))
+            cl = 1.0 - k * 0.11
+            col = tuple(int(c * cl) for c in (c1 if k % 2 == 0 else c2))
+            d.line(pts, fill=col, width=6, joint="curve")
+        pts = []
+        for x in range(0, T + 1, 4):
+            f = math.sin(math.pi * x / T) ** 1.4
+            y = cy + f * 70 * (0.55 * math.sin(x * 0.034 + 1.2) + 0.3 * math.sin(x * 0.07 - 2.0) + 0.4 * math.sin(x * 0.016 + 0.5))
+            pts.append((x, y))
+        d.line(pts, fill=(255, 255, 235), width=5, joint="curve")
+        d.ellipse((cx - 14, cy - 14, cx + 14, cy + 14), fill=(255, 255, 255))
+        d.ellipse((cx - 30, cy - 30, cx + 30, cy + 30), outline=c1, width=5)
+        glow = net.filter(ImageFilter.GaussianBlur(10))
+        fond = Image.new("RGB", (T, T), (5, 11, 20))
+        from PIL import ImageChops
+        img = ImageChops.add(ImageChops.add(fond, glow), net)
+        img = img.resize((256, 256), Image.LANCZOS)
+        img.save(chemin, format="ICO", sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
+        return True
+    except Exception as e:
+        log("Icone non creee :", e)
+        return False
+
+
+def creer_raccourci():
+    """Raccourci sur le bureau (nom de l'assistant, icone onde quantique). Une seule fois : ne remplace jamais un raccourci existant."""
+    if os.name != "nt":
+        return False
+    lanceurs = sorted(n for n in os.listdir(INSTALL) if n.lower().startswith("lancer_") and n.lower().endswith(".bat"))
+    if not lanceurs:
+        return False
+    reg = lire_json(os.path.join(INSTALL, "reglages_assistant.json"), {})
+    nom = re.sub(r'[<>:"/\\|?*]', "", str(reg.get("nom_assistant") or "Assistant")).strip() or "Assistant"
+    bureau = _bureau()
+    lien = os.path.join(bureau, nom + ".lnk")
+    if os.path.exists(lien):
+        return False
+    ico = os.path.join(INSTALL, "assistant.ico")
+    if not os.path.isfile(ico):
+        _icone(ico, str(reg.get("couleur_avatar") or ""))
+    env = dict(os.environ, J_LNK=lien, J_CIBLE=os.path.join(INSTALL, lanceurs[0]), J_DOSSIER=INSTALL,
+               J_ICO=(ico + ",0") if os.path.isfile(ico) else "")
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:J_LNK);"
+          "$s.TargetPath=$env:J_CIBLE;$s.WorkingDirectory=$env:J_DOSSIER;"
+          "if($env:J_ICO){$s.IconLocation=$env:J_ICO};$s.Save()")
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, timeout=30)
+    ok = r.returncode == 0 and os.path.exists(lien)
+    log("Raccourci bureau :", lien if ok else "echec " + (r.stderr or "")[:200])
+    if ok:
+        print("  Raccourci cree sur le bureau : %s" % nom)
+    return ok
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     try:
@@ -259,6 +334,7 @@ if __name__ == "__main__":
             n = principal()
             b = brancher_lanceurs()
             demander_ville()
+            creer_raccourci()
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
         else:
             principal(verifier="--verifier" in args, silencieux="--silencieux" in args)
