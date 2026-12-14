@@ -3463,7 +3463,7 @@ def traiter_commande(txt):
         log("Variante entendue : '%s' pris pour 'ouvre %s'" % (dem, _m_ouv.group(1)))
         dem = "ouvre " + _m_ouv.group(1)
     # la reconnaissance vocale ecrit souvent "Fairfox", "Fairpox", "Firfox" pour "Firefox" : sans ca le volume du PC baissait a la place
-    _dem_ff = re.sub(r"\b(?:fair|faire|fay|fayre|fir|fire|fer|fyre|fare)\s?(?:fox|foxe|pox|fock|focs)\b", "firefox", dem, flags=re.I)
+    _dem_ff = re.sub(r"\b(?:fair|faire|fay|fayre|fir|fire|fer|fyre|fare|fier|fiere|fyer)\s?(?:fox|foxe|pox|fock|focs|fax|fex|foks)\b", "firefox", dem, flags=re.I)
     if _dem_ff != dem:
         log("Variante entendue : '%s' pris pour '%s'" % (dem, _dem_ff))
         dem = _dem_ff
