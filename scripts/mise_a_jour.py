@@ -433,8 +433,11 @@ if __name__ == "__main__":
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
         elif "--modules" in args:
             installer_modules(verifier="--verifier" in args)
+        elif "--raccourci" in args:
+            creer_raccourci()
         else:
             principal(verifier="--verifier" in args, silencieux="--silencieux" in args)
-            installer_modules(verifier="--verifier" in args)
+            if "--sans-modules" not in args:
+                installer_modules(verifier="--verifier" in args)
     except Exception as e:
         log("ERREUR inattendue :", e)
