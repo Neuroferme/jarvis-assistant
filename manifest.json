@@ -20,7 +20,7 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "b0ef9e59c8690c1cc82ff6f8e7ee5b8a5c7b3231a2d0fe148153b2cfe2205fe3",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "e1870a23b9049a3daeb8d54a09e3c42e5c450719596c560bcbf2bedb9ed00c8a",
+  "scripts/discussion_fluide.py": "ff591949826c2e9a0b548ac5675377c1fe53440a5cd050e01e4bfebdd3907a40",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "3be6e53bb721b42f3373f6750b752708eea61b81ebcc19a503a02f3d5a6b90f3",
   "scripts/gemini_api.py": "270d44c5dfef871f63543bf1ec9f89b0881fad4549b7bd67b0b4304e0e2c7ced",

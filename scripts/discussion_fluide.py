@@ -18,6 +18,7 @@ import sys
 import time
 import queue
 import ctypes
+import ctypes.wintypes
 import shutil
 import asyncio
 import tempfile
@@ -1011,8 +1012,62 @@ def _lancer_lecture_si_besoin():
                 return
         _touche_media(0xB3)
         log("Playlist : rien ne jouait apres 10 s, touche Lecture envoyee (etats =", etats, ")")
+        time.sleep(4.0)
+        if not asyncio.run(_un_lecteur_joue())[0]:
+            log("Playlist : la touche Lecture n'a rien change, je clique sur le lecteur YouTube")
+            _demarrer_playlist_par_clic()
     except Exception:
         log("Erreur lecture auto :", traceback.format_exc())
+
+
+def _demarrer_playlist_par_clic():
+    """Derniere solution : la fenetre YouTube (peut-etre cachee hors ecran) est ramenee un instant, on clique UNE fois au milieu
+    du lecteur, puis on la remet hors ecran si la musique joue. Rien n'est fait si la musique joue deja."""
+    async def _joue():
+        from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MM
+        mgr = await MM.request_async()
+        for se in list(mgr.get_sessions()):
+            try:
+                if int(se.get_playback_info().playback_status) == 4:
+                    return True
+            except Exception:
+                pass
+        return False
+    try:
+        u = ctypes.windll.user32
+        cibles = [h for h, t in _toutes_fenetres_chrome().items() if "youtube" in t.lower()]
+        if not cibles:
+            log("Playlist : clic impossible, aucune fenetre YouTube trouvee")
+            return
+        h = cibles[0]
+        r = ctypes.wintypes.RECT()
+        u.GetWindowRect(h, ctypes.byref(r))
+        cachee = r.left < -10000
+        if cachee:      # on la ramene sur l'ecran, sans changer son focus
+            u.SetWindowPos(h, 0, 200, 100, 1100, 700, 0x0014)
+            time.sleep(1.5)
+        u.GetWindowRect(h, ctypes.byref(r))
+        l, t, w, hh = r.left, r.top, r.right - r.left, r.bottom - r.top
+        if asyncio.run(_joue()):
+            log("Playlist : la musique joue deja, pas de clic")
+        else:
+            import pyautogui
+            u.SetForegroundWindow(h)
+            time.sleep(0.6)
+            ancien = pyautogui.position()
+            x, y = l + int(w * 0.34), t + int(hh * 0.5)
+            pyautogui.click(x, y)
+            log("Playlist : clic sur le lecteur en", x, y)
+            time.sleep(2.5)
+            pyautogui.moveTo(ancien[0], ancien[1])
+            if not asyncio.run(_joue()):
+                log("Playlist : la musique ne joue toujours pas apres le clic (fenetre laissee visible)")
+                return
+            log("Playlist : la musique joue apres le clic")
+        if cachee:
+            u.SetWindowPos(h, 0, -32000, -32000, 0, 0, 0x0015)
+    except Exception:
+        log("Erreur clic playlist :", traceback.format_exc())
 
 
 def _chemin_firefox():
