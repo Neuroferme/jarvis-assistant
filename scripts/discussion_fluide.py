@@ -2281,9 +2281,18 @@ def _choix_streaming():
     res = []
     try:
         with open(os.path.join(os.path.dirname(LOG_FILE), "reglages_assistant.json"), encoding="utf-8") as f:
-            for it in (json.load(f).get("streaming_choix") or []):
+            _reg = json.load(f)
+            for it in (_reg.get("streaming_choix") or []):
                 if isinstance(it, (list, tuple)) and len(it) == 2 and str(it[1]).strip():
                     res.append((str(it[0]).strip(), str(it[1]).strip()))
+            if not res:
+                # pas de liste de sites : on utilise le lien "streaming" donne a l'installation (un seul site)
+                _u = str((_reg.get("liens") or {}).get("streaming") or "").strip()
+                if _u:
+                    import urllib.parse as _up
+                    _h = (_up.urlparse(_u if "//" in _u else "https://" + _u).hostname or "").replace("www.", "")
+                    _n = (_h.split(".")[-2] if _h.count(".") >= 1 else _h).capitalize() or "Streaming"
+                    res.append((_n, _u))
     except Exception:
         pass
     return res
