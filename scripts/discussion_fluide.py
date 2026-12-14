@@ -1044,7 +1044,7 @@ def _demarrer_playlist_par_clic():
         u.GetWindowRect(h, ctypes.byref(r))
         cachee = r.left < -10000
         if cachee:      # on la ramene sur l'ecran, sans changer son focus
-            u.SetWindowPos(h, 0, 200, 100, 1100, 700, 0x0014)
+            u.SetWindowPos(h, 0, 200, 100, 0, 0, 0x0011)      # meme taille, au premier plan, sans prendre le focus
             time.sleep(1.5)
         u.GetWindowRect(h, ctypes.byref(r))
         l, t, w, hh = r.left, r.top, r.right - r.left, r.bottom - r.top
@@ -1055,7 +1055,7 @@ def _demarrer_playlist_par_clic():
             u.SetForegroundWindow(h)
             time.sleep(0.6)
             ancien = pyautogui.position()
-            x, y = l + int(w * 0.34), t + int(hh * 0.5)
+            x, y = l + int(w * 0.53), t + int(hh * 0.66)      # le gros bouton lecture au milieu de la video
             pyautogui.click(x, y)
             log("Playlist : clic sur le lecteur en", x, y)
             time.sleep(2.5)
