@@ -206,6 +206,49 @@ def brancher_lanceurs():
     return fait
 
 
+def demander_ville():
+    """Une seule fois : si les reglages n'ont pas de ville, la demande et l'ecrit (pour la meteo). Jamais bloquant."""
+    chemin = os.path.join(INSTALL, "reglages_assistant.json")
+    if not os.path.isfile(chemin):
+        return False
+    try:
+        with open(chemin, encoding="utf-8-sig") as f:
+            reg = json.load(f)
+        v = reg.get("ville") or {}
+        if v.get("nom") and v.get("lat") is not None and v.get("lon") is not None:
+            return False
+    except Exception as e:
+        log("Ville : reglages illisibles, rien ecrit :", e)
+        return False
+    try:
+        for _ in range(3):
+            nom = input("\n  Quelle est votre ville (pour la meteo) ? Entree pour passer : ").strip()
+            if not nom:
+                return False
+            url = "https://geocoding-api.open-meteo.com/v1/search?count=5&language=fr&name=" + urllib.parse.quote(nom)
+            res = json.loads(telecharger(url, 10).decode("utf-8")).get("results") or []
+            res = [r for r in res if r.get("country_code") == "FR"] or res
+            if not res:
+                print("  Ville introuvable, essayez encore.")
+                continue
+            r = res[0]
+            reg["ville"] = {"nom": r["name"], "lat": round(float(r["latitude"]), 3), "lon": round(float(r["longitude"]), 3)}
+            shutil.copy2(chemin, chemin + ".bak_ville")
+            tmp = chemin + ".maj_tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(reg, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, chemin)
+            print("  Ville enregistree : %s%s" % (r["name"], (" (" + r["admin2"] + ")") if r.get("admin2") else ""))
+            log("Ville enregistree :", r["name"])
+            return True
+    except (EOFError, KeyboardInterrupt):
+        return False
+    except Exception as e:
+        log("Ville : non enregistree :", e)
+        print("  Pas de connexion pour la ville : elle pourra etre ajoutee plus tard.")
+    return False
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     try:
@@ -215,6 +258,7 @@ if __name__ == "__main__":
                 sys.exit(2)
             n = principal()
             b = brancher_lanceurs()
+            demander_ville()
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
         else:
             principal(verifier="--verifier" in args, silencieux="--silencieux" in args)
