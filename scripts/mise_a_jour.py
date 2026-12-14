@@ -22,7 +22,7 @@ CONFIG = os.path.join(INSTALL, "maj_config.json")        # facultatif : {"avatar
 
 # jamais ecrases, meme si un jour ils se retrouvaient dans le depot
 PROTEGES = {"reglages_assistant.json", "memoire_jarvis.json", "registre_erreurs.json", "profil_materiel.json",
-            "maj_config.json", "maj_etat.json", "jarvis_log.txt", "etat_jarvis.txt"}
+            "maj_config.json", "maj_etat.json", "maj_modules.json", "jarvis_log.txt", "etat_jarvis.txt"}
 CRLF = (".bat", ".cmd", ".vbs", ".ps1")
 
 
@@ -324,6 +324,100 @@ def creer_raccourci():
     return ok
 
 
+def _python_console():
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        c = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.isfile(c):
+            return c
+    return exe
+
+
+def modules_manquants():
+    """Modules de modules.json absents de CE Python."""
+    import importlib.util
+    res = []
+    for m in lire_json(os.path.join(INSTALL, "modules.json"), {}).get("modules", []):
+        if m.get("windows") and os.name != "nt":
+            continue
+        try:
+            present = importlib.util.find_spec(m["import"]) is not None
+        except Exception:
+            present = False
+        if not present:
+            res.append(m)
+    return res
+
+
+def installer_modules(verifier=False):
+    """Installe seul ce qui manque. Un echec n'est pas retente avant 24 h ; rien ne bloque jamais le demarrage."""
+    try:
+        manquants = modules_manquants()
+        if verifier:
+            print("%d module(s) manquant(s)." % len(manquants))
+            for m in manquants:
+                print("  -", m["pip"][0])
+            return len(manquants)
+        if not manquants:
+            return 0
+        chemin = os.path.join(INSTALL, "maj_modules.json")
+        etat = lire_json(chemin, {})
+        fait = 0
+        for m in manquants:
+            cle = m["import"]
+            if time.time() - float(etat.get(cle, 0)) < 86400:
+                continue
+            print("  Installation du module %s (une seule fois, patientez)..." % m["pip"][0])
+            try:
+                r = subprocess.run([_python_console(), "-m", "pip", "install", "--disable-pip-version-check", "--prefer-binary"] + m["pip"],
+                                   capture_output=True, text=True, timeout=1800)
+                ok, err = r.returncode == 0, (r.stderr or r.stdout or "")[-300:]
+            except Exception as e:
+                ok, err = False, str(e)
+            if ok:
+                etat.pop(cle, None)
+                fait += 1
+                log("Module installe :", m["pip"][0])
+            else:
+                etat[cle] = time.time()
+                log("Module NON installe :", m["pip"][0], err)
+                print("  Impossible d'installer %s pour le moment." % m["pip"][0])
+        try:
+            with open(chemin, "w", encoding="utf-8") as f:
+                json.dump(etat, f, indent=1)
+        except Exception:
+            pass
+        if fait:
+            print("  %d module(s) installe(s)." % fait)
+        return fait
+    except Exception as e:
+        log("Modules : erreur inattendue :", e)
+        return 0
+
+
+def python_du_lanceur():
+    """Le Python utilise par le lanceur Lancer_*.bat (c'est celui qui doit avoir les modules)."""
+    try:
+        for nom in sorted(os.listdir(INSTALL)):
+            if nom.lower().startswith("lancer_") and nom.lower().endswith(".bat"):
+                with open(os.path.join(INSTALL, nom), encoding="utf-8", errors="replace") as f:
+                    for l in f:
+                        m = re.match(r'^\s*"(.+?python(?:w)?\.exe)"\s+(?:"[^"]*mise_a_jour\.py"|discussion_fluide\.py)', l, re.I)
+                        if m:
+                            return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def modules_pour_le_lanceur():
+    py = python_du_lanceur()
+    if py and os.path.isfile(py) and os.path.normcase(py) != os.path.normcase(sys.executable):
+        subprocess.run([py, os.path.abspath(__file__), "--modules"], timeout=7200)
+    else:
+        installer_modules()
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     try:
@@ -335,8 +429,12 @@ if __name__ == "__main__":
             b = brancher_lanceurs()
             demander_ville()
             creer_raccourci()
+            modules_pour_le_lanceur()
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
+        elif "--modules" in args:
+            installer_modules(verifier="--verifier" in args)
         else:
             principal(verifier="--verifier" in args, silencieux="--silencieux" in args)
+            installer_modules(verifier="--verifier" in args)
     except Exception as e:
         log("ERREUR inattendue :", e)

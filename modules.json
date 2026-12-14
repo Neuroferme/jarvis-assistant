@@ -1,0 +1,26 @@
+{
+ "_aide": "Modules Python necessaires a l'assistant. Chaque ligne : le nom a importer et ce qu'il faut installer. La mise a jour installe seule ce qui manque.",
+ "modules": [
+  {"import": "numpy", "pip": ["numpy"]},
+  {"import": "PIL", "pip": ["pillow"]},
+  {"import": "requests", "pip": ["requests"]},
+  {"import": "psutil", "pip": ["psutil"]},
+  {"import": "pygame", "pip": ["pygame"]},
+  {"import": "sounddevice", "pip": ["sounddevice"]},
+  {"import": "soundfile", "pip": ["soundfile"]},
+  {"import": "pyperclip", "pip": ["pyperclip"]},
+  {"import": "pyautogui", "pip": ["pyautogui"]},
+  {"import": "edge_tts", "pip": ["edge-tts"]},
+  {"import": "faster_whisper", "pip": ["faster-whisper"]},
+  {"import": "onnx_asr", "pip": ["onnx-asr[cpu,hub]"]},
+  {"import": "cv2", "pip": ["opencv-python"]},
+  {"import": "librosa", "pip": ["librosa"]},
+  {"import": "ddgs", "pip": ["ddgs"]},
+  {"import": "piper", "pip": ["piper-tts"]},
+  {"import": "playwright", "pip": ["playwright"]},
+  {"import": "speech_recognition", "pip": ["SpeechRecognition"]},
+  {"import": "comtypes", "pip": ["comtypes"], "windows": true},
+  {"import": "pycaw", "pip": ["pycaw"], "windows": true},
+  {"import": "winrt.windows.media.control", "pip": ["winrt-runtime", "winrt-Windows.Foundation", "winrt-Windows.Foundation.Collections", "winrt-Windows.Storage.Streams", "winrt-Windows.Media.Control"], "windows": true}
+ ]
+}
