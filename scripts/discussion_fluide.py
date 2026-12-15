@@ -3473,6 +3473,84 @@ def _reponse_choix(clean):
 _derniere_playlist = 0.0
 
 
+# ---------------------------------------------------------------------------
+# S'ETEINDRE SOI-MEME / ETEINDRE LE PC (toujours avec confirmation ; le PC attend 30 s et on peut annuler)
+# ---------------------------------------------------------------------------
+_extinction_pc = {"jusqua": 0.0}
+
+
+def _sans_acc(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", str(t).lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"[,;.!?\-']+", " ", t)
+
+
+def _quitter_jarvis():
+    """Dit au revoir, attend la fin de la phrase, ferme l'avatar puis ferme Jarvis."""
+    log("Arret demande par la voix")
+    parler("À bientôt, Virus.")
+    t0 = time.time()
+    time.sleep(1.0)
+    while en_parole and time.time() - t0 < 12:
+        time.sleep(0.3)
+    time.sleep(0.8)
+    try:
+        _fermer_vieux_avatars()
+    except Exception:
+        pass
+    os._exit(0)
+
+
+def _eteindre_pc_apres_accord():
+    try:
+        subprocess.run(["shutdown", "/s", "/t", "30", "/c", "Jarvis : extinction demandee"], creationflags=0x08000000, timeout=15)
+        _extinction_pc["jusqua"] = time.time() + 40
+        parler("D'accord, le PC s'éteint dans 30 secondes. Dis annule l'extinction pour l'arrêter.")
+    except Exception:
+        log("Extinction impossible :", traceback.format_exc())
+        parler("Je n'ai pas réussi à lancer l'extinction, Virus.")
+
+
+def _commande_extinction(clean):
+    """True si la phrase demande de s'eteindre, d'eteindre le PC, ou d'annuler une extinction en cours."""
+    c = _sans_acc(clean)
+    # annuler l'extinction du PC pendant le decompte
+    if time.time() < _extinction_pc["jusqua"] and re.search(r"\bannul\w*\b", c):
+        _extinction_pc["jusqua"] = 0.0
+        try:
+            subprocess.run(["shutdown", "/a"], capture_output=True, creationflags=0x08000000, timeout=10)
+        except Exception:
+            pass
+        parler("D'accord Virus, j'annule l'extinction. Le PC reste allumé.")
+        return True
+    if re.search(r"\btelechargements?\b", c) or re.search(r"\bdans\s+\d", c):
+        return False                                       # "eteins le PC a la fin du telechargement" : une autre commande s'en occupe
+    # eteindre le PC
+    if re.search(r"\b(?:eteins|eteint|eteindre|arrete|arreter)\b\s+(?:(?:le|l|mon|ce|cet)\s+)?(?:pc|ordi|ordinateur)\b", c):
+        _a_confirmer["action"] = _eteindre_pc_apres_accord
+        _a_confirmer["refus"] = None
+        _a_confirmer["expire"] = time.time() + 30
+        parler("Tu veux vraiment éteindre le PC, Virus ? Dis oui ou non.")
+        return True
+    # s'eteindre soi-meme
+    noms = {"jarvis", "javis", "gervis"}
+    try:
+        n = _sans_acc(NOM_IA).strip()
+        if n:
+            noms.add(re.escape(n))
+    except Exception:
+        pass
+    if not re.search(r"\b(?:pc|ordi|ordinateur)\b", c) and re.search(
+            r"\b(?:eteins|eteint|eteindre|ferme|fermes|fermer|quitte|quitter)\s+(?:toi|%s)\b" % "|".join(sorted(noms, key=len, reverse=True)), c):
+        _a_confirmer["action"] = _quitter_jarvis
+        _a_confirmer["refus"] = None
+        _a_confirmer["expire"] = time.time() + 30
+        parler("Tu veux que je m'éteigne, Virus ? Il faudra me relancer à la main. Dis oui ou non.")
+        return True
+    return False
+
+
 def traiter_commande(txt):
     global ecoute_libre_jusqua
     clean = txt.strip(" ,.!?;:").lower().replace("’", "'")
@@ -3535,6 +3613,12 @@ def traiter_commande(txt):
     if _dem_ff != dem:
         log("Variante entendue : '%s' pris pour '%s'" % (dem, _dem_ff))
         dem = _dem_ff
+
+    try:
+        if _commande_extinction(clean):
+            return
+    except Exception:
+        log("Commande d'extinction : erreur", traceback.format_exc())
 
     if not dem:
         parler("Oui Virus.")
