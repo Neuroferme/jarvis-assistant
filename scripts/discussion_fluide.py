@@ -635,6 +635,9 @@ def _module(nom):
 
 
 _attente_oui_non = {"actif": False}
+# Toutes les facons de dire oui / non (la reconnaissance vocale ecrit "ouais", "ouai", "wouais", "yes"...)
+_MOTS_OUI = r"(?:oui|oui oui|ouais|ouai|ouaip|ouep|ouè|oué|ouaï|ouaïs|ouaiss|wouais|wouai|waï|wai|wé|yes|yep|yeah|yup|ok|okay|okey|d'accord|d accord|dac|d'acc|bien sûr|bien sur|carrément|carrement|exactement|affirmatif|volontiers|absolument|évidemment|evidemment|avec plaisir|allez|go)"
+_MOTS_NON = r"(?:non|non non|nan|nope|no|pas du tout|jamais|negatif|négatif|surtout pas)"
 
 
 def _progression(texte="Toujours en cours, Virus.", delai=15):
@@ -3465,7 +3468,10 @@ def _reponse_choix(clean):
     _attente_choix["options"] = None
     nom, url = opts[choix]
     log("Menu : choix", choix + 1, nom)
-    parler("J'ouvre %s, Virus." % nom if _attente_choix.get("action") is _ouvrir_lien_choisi else "Je lance %s, Virus." % nom)
+    if _attente_choix.get("action") is _lire_ecran_choisi:
+        parler("Je lis l'%s, Virus." % nom.lower())
+    else:
+        parler("J'ouvre %s, Virus." % nom if _attente_choix.get("action") is _ouvrir_lien_choisi else "Je lance %s, Virus." % nom)
     (_attente_choix.get("action") or _ouvrir_lien_choisi)((nom, url))
     return True
 
@@ -3583,8 +3589,91 @@ def _commande_extinction(clean):
         _a_confirmer["action"] = _quitter_jarvis
         _a_confirmer["refus"] = None
         _a_confirmer["expire"] = time.time() + 30
-        parler("Tu veux que je m'éteigne, Virus ? Il faudra me relancer à la main. Dis oui ou non.")
+        parler("Tu veux que je m'éteigne, Virus ? Dis oui ou non.")
         return True
+    return False
+
+
+_lecture = {"reste": []}
+
+
+def _lire_texte_fenetre(h=None):
+    """Lit a voix haute le texte de la fenetre qui est devant (bloc-notes, pense-bete, page web, mail...), sans les boutons ni les menus."""
+    mod = _module("lecture_ecran")
+    if not mod:
+        parler("Je n'ai pas le module de lecture, Virus.")
+        return
+    h = h or mod.fenetre_a_lire()
+    if not h:
+        parler("Je ne vois aucune fenêtre à lire, Virus.")
+        return
+    titre = mod.titre_fenetre(h)
+    texte = mod.texte_uia(h)
+    methode = "accessibilite"
+    if len(texte.strip()) < 3:
+        try:
+            img, _l, _t = _capture_fenetre(h)
+            texte = mod.texte_depuis_ocr(_ocr_image(img), img.height)
+            methode = "OCR"
+        except Exception:
+            log("Lecture ecran : OCR en echec", traceback.format_exc())
+            texte = ""
+    log("Lecture ecran : fenetre '%s', methode %s, %d caracteres" % (titre[:60], methode, len(texte)))
+    if len(texte.strip()) < 3:
+        parler("Je ne trouve pas de texte à lire dans cette fenêtre, Virus.")
+        return
+    paquets = mod.decouper(texte, 450)
+    _lecture["reste"] = paquets[1:]
+    for p in paquets[:1]:
+        parler(p)
+    if _lecture["reste"]:
+        parler("Dis lis la suite pour continuer, ou stop.")
+
+
+def _lire_ecran_choisi(opt):
+    threading.Thread(target=_lire_texte_fenetre, args=(opt[1],), name="lecture-ecran", daemon=True).start()
+
+
+def _lire_ecran_ou_demander():
+    """Plusieurs ecrans avec du contenu : demande lequel lire. Un seul : le lit directement."""
+    mod = _module("lecture_ecran")
+    liste = mod.fenetres_par_ecran() if mod else []
+    if len(liste) >= 2:
+        opts = [("Écran %d" % (i + 1), h) for i, (h, _t) in enumerate(liste)]
+        _attente_choix["options"] = opts
+        _attente_choix["action"] = _lire_ecran_choisi
+        _attente_choix["expire"] = time.time() + 60
+        _attente_choix["ah"] = 0
+        parler("Tu as du contenu sur %d écrans, Virus, de gauche à droite. " % len(liste) +
+               " ".join("%d, %s." % (i + 1, mod.nom_court(t)) for i, (_h, t) in enumerate(liste)) + " Lequel je lis ? Dis le numéro.")
+        return
+    _lire_texte_fenetre(liste[0][0] if liste else None)
+
+
+def _lire_suite_texte():
+    if not _lecture["reste"]:
+        parler("Il n'y a plus rien à lire, Virus.")
+        return
+    paquets, _lecture["reste"] = _lecture["reste"][:1], _lecture["reste"][1:]
+    for p in paquets:
+        parler(p)
+    if _lecture["reste"]:
+        parler("Dis lis la suite pour continuer, ou stop.")
+
+
+def _demande_de_lire_fenetre(dem):
+    d = _sans_accents(dem).strip(" .!?,;:")
+    if re.search(r"\b(film|films|serie|series|video|videos|playlist|musique|chanson|titre|titres)\b", d):
+        return False
+    if re.search(r"\b(lis|lit|lire|lie)\b(?:[- ]moi)?\s+(?:la\s+)?suite\b", d) or re.search(r"\b(continue|poursuis)\b.*\blecture\b", d):
+        return "suite"
+    if len(d.split()) > 10:
+        return False
+    if re.search(r"\b(lis|lit|lire|lie)\b", d):
+        if re.search(r"\b(mail|mails|e-mail|courriel|message|page|article|bloc-notes|bloc notes|blocnote|pense-bete|pense bete|note|notes|document)\b", d):
+            return "fenetre"         # une application precise : on lit celle qui est devant
+        if re.search(r"\b(ecran|ecrans|fenetre|texte|affiche|ecrit|ca|cela)\b", d):
+            return "ecran"           # "lis ce qu'il y a a l'ecran" : on demande lequel s'il y a plusieurs ecrans
     return False
 
 
@@ -3597,13 +3686,13 @@ def traiter_commande(txt):
     # --- une confirmation est attendue (ex. suppression) : oui / non, sans mot de reveil ---
     if _a_confirmer["action"] is not None:
         if time.time() < _a_confirmer["expire"]:
-            if re.search(r"\b(oui|ouais|confirme|vas-y|vas y|ok|d'accord)\b", clean):
+            if re.search(r"\b(%s|confirme|vas-y|vas y)\b" % _MOTS_OUI, clean):
                 act = _a_confirmer["action"]
                 _a_confirmer["action"] = None
                 _a_confirmer["refus"] = None
                 threading.Thread(target=act, name="confirmation", daemon=True).start()
                 return
-            if re.search(r"\b(non|annule|laisse|stop)\b", clean):
+            if re.search(r"\b(%s|annule|laisse|stop)\b" % _MOTS_NON, clean):
                 refus = _a_confirmer.get("refus")
                 _a_confirmer["action"] = None
                 _a_confirmer["refus"] = None
@@ -3616,10 +3705,10 @@ def traiter_commande(txt):
     # --- la vigie d'erreurs a pose une question ("tu veux que je le regle ?") : oui / non sans mot de reveil
     vg = _module("vigie_ecrans")
     if vg is not None and vg.probleme_en_attente_actif():
-        if re.search(r"\b(oui|ouais|vas-y|vas y|fais-le|fais le|r[eè]gle|r[eé]pare|ok|d'accord)\b", clean):
+        if re.search(r"\b(%s|vas-y|vas y|fais-le|fais le|r[eè]gle|r[eé]pare)\b" % _MOTS_OUI, clean):
             threading.Thread(target=_traiter_probleme_vigie, args=(vg,), name="vigie-reparation", daemon=True).start()
             return
-        if re.search(r"\b(non|laisse|annule|pas maintenant)\b", clean):
+        if re.search(r"\b(%s|laisse|annule|pas maintenant)\b" % _MOTS_NON, clean):
             vg._probleme_en_attente["expire_a"] = 0.0
             parler("D'accord Virus, je laisse.")
             return
@@ -3739,6 +3828,22 @@ def traiter_commande(txt):
         return
     if _contient(dem, "lis-moi les films", "lis moi les films", "lis les films", "lis les titres", "lis-moi les titres", "quels films", "quels sont les films", "les titres des films", "quelle série", "quelles séries", "quels sont les titres"):
         _lire_les_films()
+        return
+    try:
+        _quoi_lire = _demande_de_lire_fenetre(dem)
+    except Exception:
+        _quoi_lire = False
+    if _quoi_lire:
+        try:
+            if _quoi_lire == "suite":
+                _lire_suite_texte()
+            elif _quoi_lire == "ecran":
+                _lire_ecran_ou_demander()
+            else:
+                _lire_texte_fenetre()
+        except Exception:
+            log("Lecture ecran : erreur", traceback.format_exc())
+            parler("Je n'ai pas réussi à lire cette fenêtre, Virus.")
         return
     _parle_musique = _contient(dem, "musique", "playlist", "chanson", "morceau", "radio") and not _contient(dem, "film", "série", "serie", "clique")
     if _contient(dem, "lance", "mets", "met ", "regarde", "joue", "clique", "ouvre") and not _parle_musique and _lancer_film(dem):
@@ -4292,12 +4397,70 @@ def _surveiller_musique():
             log("Musique relancee automatiquement (essai %d)" % essais)
 
 
+def _surveiller_touche_stop():
+    """Pendant que Jarvis parle, il n'ecoute pas (sinon il s'entendrait lui-meme). La touche Echap l'arrete tout de suite."""
+    precedent = False
+    while True:
+        try:
+            time.sleep(0.05)
+            appuyee = bool(ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000)
+            if appuyee and not precedent and en_parole:
+                log("Voix arretee avec la touche Echap")
+                arreter_voix()
+            precedent = appuyee
+        except Exception:
+            time.sleep(1.0)
+
+
+_RACINE_INSTALL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _noter_lanceur():
+    """Retient le fichier .bat qui a lance l'assistant (le veilleur s'en sert pour le rallumer a la voix)."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d').CommandLine" % os.getppid()],
+                           capture_output=True, text=True, creationflags=0x08000000, timeout=20)
+        m = re.search(r'[A-Za-z]:\\[^"<>|*?]*?\.(?:bat|cmd)', r.stdout or "", flags=re.I)
+        if m and os.path.isfile(m.group(0)):
+            with open(os.path.join(_RACINE_INSTALL, "lanceur_jarvis.txt"), "w", encoding="utf-8") as f:
+                f.write(m.group(0))
+            log("Veilleur : lanceur note :", m.group(0))
+    except Exception as e:
+        log("Veilleur : lanceur non note :", e)
+
+
+def _lancer_veilleur():
+    """Lance (une seule fois) le petit programme qui ecoute 'Jarvis, allume-toi' quand l'assistant est eteint."""
+    try:
+        chemin = os.path.join(os.path.dirname(os.path.abspath(__file__)), "veilleur_jarvis.py")
+        if not os.path.isfile(chemin):
+            return
+        try:                                # un veilleur plus ancien est ferme : c'est toujours la derniere version qui veille
+            subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*veilleur_jarvis*' -and $_.ProcessId -ne %d } | "
+                            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" % os.getpid()],
+                           creationflags=0x08000000, timeout=20, capture_output=True)
+            time.sleep(0.5)
+        except Exception:
+            pass
+        pw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        subprocess.Popen([pw if os.path.isfile(pw) else sys.executable, chemin], cwd=os.path.dirname(chemin),
+                         creationflags=0x08 | 0x200 | 0x08000000, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        log("Veilleur : lance (il ne fait rien tant que l'assistant tourne)")
+    except Exception as e:
+        log("Veilleur : lancement impossible :", e)
+
+
 def main():
     _preparer_journal()
     log("=== Demarrage de Jarvis (Python %s) ===" % sys.version.split()[0])
     _maj_etat_ia("repos")
     _nettoyer_dossier_avatar()
+    threading.Thread(target=_noter_lanceur, name="note-lanceur", daemon=True).start()
+    threading.Thread(target=_lancer_veilleur, name="veilleur", daemon=True).start()
 
+    threading.Thread(target=_surveiller_touche_stop, name="touche-stop", daemon=True).start()
     # La voix demarre AVANT le chargement du micro : ainsi on voit tout de suite si elle echoue.
     threading.Thread(target=_preparateur, name="voix-preparateur", daemon=True).start()
     threading.Thread(target=_lecteur, name="voix-lecteur", daemon=True).start()
@@ -4371,6 +4534,9 @@ def main():
                 periph_log = periph
                 try:
                     log("Micro : j'utilise", sd.query_devices(periph)["name"] if periph is not None else "le peripherique par defaut")
+                    if periph is not None:
+                        with open(os.path.join(_RACINE_INSTALL, "micro_jarvis.txt"), "w", encoding="utf-8") as _fm:
+                            _fm.write(sd.query_devices(periph)["name"])
                 except Exception:
                     pass
             with sd.InputStream(samplerate=FS, channels=1, dtype="float32", blocksize=BLOC, device=periph) as stream:
@@ -4456,7 +4622,7 @@ def main():
                                 if len(_mots_t) >= 8 and len(set(_mots_t)) < len(_mots_t) // 3:
                                     log("Entendu : boucle ignoree")
                                     txt = ""
-                                if (len(txt) >= 3 or re.fullmatch(r"(?:[1-9]|un|deux|trois|oui|non)", txt.lower().strip(" .!?"))) and not any(h in txt.lower() for h in ("sous-titre", "amara", "merci.")):
+                                if (len(txt) >= 3 or re.fullmatch(r"(?:[1-9]|un|deux|trois|oui|ouais|ouai|wouais|yes|ok|okay|non|nan|nope)", txt.lower().strip(" .!?"))) and not any(h in txt.lower() for h in ("sous-titre", "amara", "merci.")):
                                     log("Entendu :", txt)
                                     threading.Thread(target=traiter_commande, args=(txt,), daemon=True).start()
                             audio_buf = []
