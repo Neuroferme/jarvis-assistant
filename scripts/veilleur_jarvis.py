@@ -52,7 +52,7 @@ def est_une_demande_de_reveil(texte, noms):
     a_nom = (any(_proche(m, n) for m in mots for n in noms) or any(n in " ".join(mots) for n in noms)
              or any(len(n) >= 4 and difflib.SequenceMatcher(None, d, n).ratio() >= 0.6 for d in debuts for n in noms))
     verbe = (any(_proche(m, v, 0.75) for m in mots for v in ("allume", "allumes", "rallume", "reveille", "demarre", "reveil", "allumer"))
-             or ("toi" in mots and any(re.search(r"(lum|ume|ime|eme|veil|demar)", m) for m in mots)))
+             or (any(m in ("toi", "toit", "tois", "toie", "thoi") for m in mots) and any(re.search(r"(lum|ume|ime|eme|veil|demar)", m) for m in mots)))
     return bool(a_nom and verbe)
 
 

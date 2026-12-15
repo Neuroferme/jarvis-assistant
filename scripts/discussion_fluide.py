@@ -604,7 +604,9 @@ def regler_son(dem):
 
 
 if NOM_IA.lower() == "jarvis":
-    MOTS_REVEIL = r"\b(?:jarvis|j'arvis|jarvice|j'arrive|service|avis|devis|jarvi|jarvisse|jarvise|jarves|jarbis|jarbi|garvis|djarvis|charvis|gervais|jarvès)\b"
+    # "avis", "service", "devis", "j'arrive" sont de vrais mots : ils ne reveillent Jarvis qu'en TOUT DEBUT de phrase
+    # (sinon "a mon avis..." ou "le service client..." lance une reponse sans que personne n'ait dit Jarvis)
+    MOTS_REVEIL = r"(?:\b(?:jarvis|j'arvis|jarvice|jarvi|jarvisse|jarvise|jarves|jarbis|jarbi|garvis|djarvis|charvis|gervais|jarvès)\b|^\W*(?:j'arrive|service|avis|devis)\b)"
 else:       # nom choisi + les ecritures que la reconnaissance vocale donne parfois (ajoutees dans variantes_nom)
     MOTS_REVEIL = r"\b(?:" + "|".join(re.escape(m.lower()) for m in [NOM_IA] + _REGLAGES["variantes_nom"]) + r")\b"
 
@@ -3585,7 +3587,7 @@ def _commande_extinction(clean):
     except Exception:
         pass
     if not re.search(r"\b(?:pc|ordi|ordinateur)\b", c) and re.search(
-            r"\b(?:eteins|eteint|eteindre|ferme|fermes|fermer|quitte|quitter)\s+(?:toi|%s)\b" % "|".join(sorted(noms, key=len, reverse=True)), c):
+            r"\b(?:eteins|eteint|eteinds|etends|etend|eteindre|ferme|fermes|fermer|quitte|quitter)\s+(?:toi|toit|tois|toie|thoi|%s)\b" % "|".join(sorted(noms, key=len, reverse=True)), c):
         _a_confirmer["action"] = _quitter_jarvis
         _a_confirmer["refus"] = None
         _a_confirmer["expire"] = time.time() + 30
