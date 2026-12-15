@@ -4,11 +4,38 @@ from base_erreurs import identifier_erreur_connue, appliquer_reparation_connue
 _probleme_en_attente = {"description": "", "expire_a": 0.0, "err_obj": None}
 _user32 = ctypes.windll.user32
 _WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+_kernel32 = ctypes.windll.kernel32
+_kernel32.OpenProcess.restype = ctypes.c_void_p
+_kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+# programmes crees par Jarvis (dossier "Jarvis creation" du bureau) : leurs propres fenetres (message, avertissement...) ne sont PAS des erreurs Windows
+_EXE_JARVIS = re.compile(r"\\jarvis cr[^\\]*\\")
+
+def _exe_de_fenetre(hwnd):
+    """Chemin (en minuscules) du programme qui possede cette fenetre, ou '' si on ne peut pas le savoir."""
+    try:
+        pid = ctypes.c_ulong(0)
+        _user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+        h = _kernel32.OpenProcess(0x1000, False, pid.value)      # lecture seule du nom du programme
+        if not h:
+            return ""
+        try:
+            buf = ctypes.create_unicode_buffer(1024)
+            n = ctypes.c_ulong(1024)
+            if _kernel32.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, buf, ctypes.byref(n)):
+                return buf.value.lower()
+        finally:
+            _kernel32.CloseHandle(h)
+    except Exception:
+        pass
+    return ""
+
 
 def _tous_les_titres_windows():
     titres = []
     def _cb(hwnd, _):
         if _user32.IsWindowVisible(hwnd):
+            if _EXE_JARVIS.search(_exe_de_fenetre(hwnd)):
+                return True                      # fenetre d'un programme cree par Jarvis : on l'ignore
             n = _user32.GetWindowTextLengthW(hwnd)
             if n > 0:
                 buf = ctypes.create_unicode_buffer(n + 1)

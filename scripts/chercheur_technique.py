@@ -588,6 +588,12 @@ def boucle_reparation(desc, err_obj, parler, appliquer_fn, apres_capture=None, e
             if statut_cmd == "bloquee":
                 echecs.append("Essai %d : commande refusée par sécurité (%s) : %s" % (n, motif, cmd[:80]))
                 continue
+        # un module ne doit etre installe que s'il est vraiment cite dans l'erreur ou les logs (sinon c'est une idee sans rapport)
+        if action == "python_module":
+            mod_nom = re.split(r"[=<>\[ ]", str(sol.get("module", "")).strip())[0].lower()
+            if not mod_nom or mod_nom not in (str(desc) + " " + str(logs)).lower():
+                echecs.append("Essai %d : le module '%s' n'est cite nulle part dans l'erreur, solution sans rapport" % (n, mod_nom[:40]))
+                continue
         # --- test en bac a sable ---
         if action == "python_module":
             ok, msg = _tester_module_pip_en_sandbox(str(sol.get("module", "")).strip())

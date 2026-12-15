@@ -2454,7 +2454,11 @@ def _proposer_playlists():
     _attente_choix["options"] = opts
     _attente_choix["action"] = lambda o: threading.Thread(target=_lancer_playlist_choisie, args=(o,), daemon=True).start()
     _attente_choix["expire"] = time.time() + 60
-    parler("Quelle playlist, Virus ? " + " ".join("%d, %s." % (i + 1, n) for i, (n, _) in enumerate(opts)) + " Dis-moi le numéro.")
+    if all(re.fullmatch(r"playlist\s*%d" % (i + 1), n.strip(), re.I) for i, (n, _) in enumerate(opts)):
+        nums = [str(i + 1) for i in range(len(opts))]
+        parler("Quelle playlist, Virus ? Playlist " + ", ".join(nums[:-1]) + " ou " + nums[-1] + " ?")
+    else:
+        parler("Quelle playlist, Virus ? " + " ".join("%d, %s." % (i + 1, n) for i, (n, _) in enumerate(opts)) + " Dis-moi le numéro.")
     return True
 
 
@@ -3951,6 +3955,10 @@ def traiter_commande(txt):
     if _contient(dem, "ouvre", "ouvrir", "lance", "lancer", "démarre", "demarre") and not _contient(dem, "ferme", "fermer"):
         if _commande_ouvrir_programme(dem):
             return
+    if _contient(dem, "crée", "cree", "crémoi", "cremoi", "crémoit", "fabrique", "génère", "genere", "fais-moi", "fais moi") and _contient(dem, ".exe", "exécutable", "executable", "logiciel", "application", "programme") and not _contient(dem, "ouvre", "lance", "ferme"):
+        log("Creation d'un logiciel demandee :", dem)
+        _action("createur_code", "creer_fichier_bureau", dem, parler)
+        return
     if _contient(dem, "fais ", "crée", "cree", "ferme ", "ouvre ", "lance ", "écris", "ecris"):
         _action("agent_bureau", "executer_mission", dem, parler)
         return
