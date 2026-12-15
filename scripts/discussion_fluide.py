@@ -3486,6 +3486,42 @@ def _sans_acc(t):
     return re.sub(r"[,;.!?\-']+", " ", t)
 
 
+_CODE_ENTREE = """
+import ctypes, time, sys
+time.sleep(2.5)
+k = ctypes.windll.kernel32
+k.FreeConsole()
+if not k.AttachConsole(int(sys.argv[1])):
+    sys.exit(0)
+h = k.CreateFileW("CONIN$", 0xC0000000, 3, None, 3, 0, None)
+class KEY(ctypes.Structure):
+    _fields_ = [("bKeyDown", ctypes.c_int), ("wRepeatCount", ctypes.c_ushort), ("wVirtualKeyCode", ctypes.c_ushort),
+                ("wVirtualScanCode", ctypes.c_ushort), ("uChar", ctypes.c_wchar), ("dwControlKeyState", ctypes.c_uint)]
+class REC(ctypes.Structure):
+    _fields_ = [("EventType", ctypes.c_ushort), ("pad", ctypes.c_ushort), ("Event", KEY)]
+recs = (REC * 2)()
+for i, bas in enumerate((1, 0)):
+    recs[i].EventType = 1
+    recs[i].Event.bKeyDown = bas
+    recs[i].Event.wRepeatCount = 1
+    recs[i].Event.wVirtualKeyCode = 13
+    recs[i].Event.wVirtualScanCode = 28
+    recs[i].Event.uChar = "\\r"
+n = ctypes.c_uint(0)
+k.WriteConsoleInputW(h, recs, 2, ctypes.byref(n))
+"""
+
+
+def _appuyer_entree_console():
+    """Le lanceur attend "Appuyez sur une touche" apres l'arret. Un petit programme separe appuie sur Entree dans la fenetre de Jarvis
+    quelques secondes apres sa fermeture (avant, la touche serait effacee par l'attente), pour que la fenetre se ferme seule."""
+    try:
+        subprocess.Popen([sys.executable, "-c", _CODE_ENTREE, str(os.getppid())], creationflags=0x00000008 | 0x00000200,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+    except Exception:
+        pass
+
+
 def _quitter_jarvis():
     """Dit au revoir, attend la fin de la phrase, ferme l'avatar puis ferme Jarvis."""
     log("Arret demande par la voix")
@@ -3499,6 +3535,7 @@ def _quitter_jarvis():
         _fermer_vieux_avatars()
     except Exception:
         pass
+    _appuyer_entree_console()
     os._exit(0)
 
 
