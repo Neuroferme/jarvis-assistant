@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Cle Gemini de la personne : rangement local, test, et discussion de secours quand LM Studio n'est pas la.
 Bibliotheque standard seulement. La cle reste sur CE PC (chiffree pour le compte Windows quand c'est possible)."""
-import os, sys, re, json, base64, urllib.request, urllib.error
+import os, sys, re, json, time, base64, urllib.request, urllib.error
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 BASE = os.environ.get("JARVIS_GEMINI_BASE", "https://generativelanguage.googleapis.com")
@@ -132,20 +132,52 @@ def modele(cle):
     return _modele_cache[cle]
 
 
+_liste_cache = {}
+
+
+def _ordre(cle):
+    """Tous les modeles utilisables, du prefere au moins prefere."""
+    if cle in _liste_cache:
+        return _liste_cache[cle]
+    s, j = _appel("GET", "/v1beta/models?pageSize=200", cle)
+    tous = [m.get("name", "").split("/")[-1] for m in j.get("models", [])
+            if "generateContent" in m.get("supportedGenerationMethods", [])] if s == 200 else []
+    tous = [m for m in tous if "preview" not in m and "image" not in m and "tts" not in m]
+    ordre = []
+    for motif in PREFERES:
+        for m in tous:
+            if re.search(motif, m) and m not in ordre:
+                ordre.append(m)
+    if ordre:
+        _liste_cache[cle] = ordre
+    return ordre
+
+
 def discuter(question, consigne, cle=None, max_tokens=400, delai=45):
     """Retourne le texte de la reponse. Leve QuotaAtteint si la limite gratuite est atteinte, OSError sinon."""
     cle = cle or lire_cle()
     if not cle:
         raise OSError("pas de cle")
-    m = modele(cle)
-    if not m:
+    liste = _ordre(cle)
+    if not liste:
         raise OSError("aucun modele")
     corps = {"contents": [{"role": "user", "parts": [{"text": consigne + "\n\nQuestion : " + question}]}],
              "generationConfig": {"temperature": 0.7, "maxOutputTokens": int(max_tokens)}}
-    s, j = _appel("POST", "/v1beta/models/%s:generateContent" % m, cle, corps, delai=delai)
-    if s == 429:
-        raise QuotaAtteint()
+    j, dernier, quota = None, 0, False
+    for m in liste[:4]:                      # si un modele est surcharge (503) ou plein (429), on essaie le suivant
+        s, j = _appel("POST", "/v1beta/models/%s:generateContent" % m, cle, corps, delai=delai)
+        if s == 200:
+            break
+        dernier = s
+        quota = quota or s == 429
+        if s in (400, 401, 403):
+            break                            # clé refusée : inutile d'insister
+        time.sleep(1)
+    else:
+        s = dernier
     if s != 200:
+        if quota:
+            raise QuotaAtteint()
         raise OSError("Gemini %s" % s)
     try:
         texte = "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"]).strip()
