@@ -4361,21 +4361,29 @@ def traiter_commande(txt):
         sujet = re.sub(r"^.*?(?:image|ic[ôo]ne|logo|illustration|dessin)\s*(?:de\s+|d'|du\s+|des\s+)?", "", dem, flags=re.I)
         sujet = re.sub(r"\b(?:sur|dans|au|à|du)\s+(?:le\s+|mon\s+|ton\s+)?bureau\b", "", sujet, flags=re.I).strip(" .!?,")
         if not sujet:
-            parler("Quelle image veux-tu que je génère, Virus ?")
+            parler(f"Quelle image veux-tu que je génère, {NOM_USER} ?")
             return
-        parler("Je génère ton image, Virus, laisse-moi quelques secondes.")
+        parler(f"Je génère ton image, {NOM_USER}, laisse-moi quelques secondes.")
         def _run_gen_direct(s):
             try:
                 out_path = os.path.join(_dossier_bureau(), f"image_jarvis_{int(time.time())}.png")
-                subprocess.run([r"{{AVATAR}}\venv\Scripts\python.exe", r"{{AVATAR}}\gen_image.py", s], timeout=60, creationflags=0x08000000)
-                src = os.path.join(_dossier_bureau(), "app_icon.png")
-                if os.path.exists(src):
-                    os.replace(src, out_path)
-                    parler("C'est fait, ton image est prête sur ton bureau, Virus.")
+                _ancien = r"{{AVATAR}}\gen_image.py"
+                if os.path.exists(_ancien) and os.path.exists(r"{{AVATAR}}\venv\Scripts\python.exe"):
+                    # PC du concepteur : outil d'origine (inchange)
+                    subprocess.run([r"{{AVATAR}}\venv\Scripts\python.exe", _ancien, s], timeout=60, creationflags=0x08000000)
+                    src = os.path.join(_dossier_bureau(), "app_icon.png")
+                    if os.path.exists(src):
+                        os.replace(src, out_path)
                 else:
-                    parler("La génération n'a pas abouti, Virus.")
+                    # autres PC : creation en ligne, sans carte graphique
+                    _ici = os.path.dirname(os.path.abspath(__file__))
+                    subprocess.run([sys.executable, os.path.join(_ici, "gen_image_web.py"), s, out_path], timeout=180, creationflags=0x08000000)
+                if os.path.exists(out_path):
+                    parler(f"C'est fait, ton image est prête sur ton bureau, {NOM_USER}.")
+                else:
+                    parler(f"La génération n'a pas abouti, {NOM_USER}.")
             except Exception:
-                parler("Il y a eu un souci pendant la création de l'image, Virus.")
+                parler(f"Il y a eu un souci pendant la création de l'image, {NOM_USER}.")
         threading.Thread(target=_run_gen_direct, args=(sujet,), daemon=True).start()
         return
     if _contient(dem, "désinstalle", "desinstalle", "désinstaller", "desinstaller", "supprime le logiciel", "supprimer le logiciel") and not _contient(dem, "dossier", "fichier", "image", "musique"):
