@@ -22,7 +22,7 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "83b7e22370b2b88d4998505825cebce3c2c51183d4ef63fa1634a9f86b79ebfc",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "31a062dc990f12e6b09897faa489d5611aad80c253bfa55c0e11981108b21c8d",
+  "scripts/discussion_fluide.py": "e28d1bbf186a66c29139ee53bc44dcf3f90b1da7d52160fb239c4ed4cc76c202",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
   "scripts/gemini_api.py": "cc40a388713ff71e828bcbe49107a75fad020fa3c3c27a016196440b1ce6e4a4",
@@ -38,7 +38,7 @@
   "scripts/media_control.py": "49229a1fbb3867472be87079c3f65bc852052a747466adafbd05fed559ff2865",
   "scripts/memoire_evolutive.py": "977bf3fee27cc1fc305127bd75e91ee46bad53fb35e84b49db3419e68720af9e",
   "scripts/minuteur_jarvis.py": "2839dcbc37f4e7bf572c63c2e185d155f6c1062dfa2c1f8fa137b27cc4a838e4",
-  "scripts/mise_a_jour.py": "f155325a2404fe247cda7382d9a64b9e231ca49424c204cdf7b61cb6e31ae4ef",
+  "scripts/mise_a_jour.py": "6dc42d47f759d15508ff2ae7ad0e02128f6a0b552f166adc2536f5acb8cd85e9",
   "scripts/modes_avances.py": "42c01ff0f31eea1b0f0164614678349f4553449c98d43148700bb429542ffce2",
   "scripts/planificateur_json.py": "caa2930801a62c5b2f3d86a5601ba3643b29b7bf38f51e977fb41db85d887b06",
   "scripts/routeur_specialistes.py": "20b3dc893b0a5831399863c88304b7021fad6b12bdd06f187608f8b4135eca05",
@@ -48,9 +48,19 @@
   "scripts/veilleur_jarvis.py": "0454881b66b7aa06108fd31e7b11ce3dadd5acb7e023ae5cf5cddc9baf5f37b9",
   "scripts/verificateur_actions.py": "c6eb023278aac1aefb9188db907fe447baa299c04d1524ced7565f362ccd1a4b",
   "scripts/vigie_ecrans.py": "7bad1801de7d82d4272651274ead00fb1ff6f42d890129a91ce37a8562fbc9aa",
+  "scripts/vip/vip_chat.py": "2e61088b70acd5eea23e2c557c995f49d32b9585b9b1339b40889fbe88db3946",
+  "scripts/vip/vip_client.py": "149a26356dc7894adaa9c7bc72948036b7b0ee1e602870706b17e7df86525806",
+  "scripts/vip/vip_codes.py": "0c17e72aab7f91f70b665895c8954cafc8d4bea3868cd0a7d9a4c2ce1536187b",
+  "scripts/vip/vip_config.json": "af82557bb5c0370bea9322d39ea28a8d788a9fdc5a78ce8618616bb2732ec511",
+  "scripts/vip/vip_crypto.py": "f486851b5df34cd126e415a7a3874c2819a1424d5dc63fbce358e2952b7dc889",
+  "scripts/vip/vip_demarrage.py": "4e0ea17068130003d187b2529409a84288b006a82d26611266978cad4179cc37",
+  "scripts/vip/vip_install.py": "d15ada5a7999c7e920f68cad680d77287347607b977cc10b16b4243a6780da0a",
+  "scripts/vip/vip_noms.py": "12f4741036360633f1cc7e7c8092dbc1c063777e8ab1dd79275b80e6f30f45b8",
+  "scripts/vip/vip_pont.py": "3bfbf22fd4625f81be7bb2e7076180b80bf3bd81055df7a97f79b7a44b8f9be4",
+  "scripts/vip/vip_ui.py": "c077e5f8e6b0f0e305c0e333c92e57ac611fd8f25d22e16f622b53d4f1eb1b2a",
   "scripts/voix_humaine.py": "8c8bf8b4a80cbffcf7c67a796dbdabb2f906c108747e6d62710f4b572299c132",
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-0345"
+ "version": "2026.12.21-1111"
 }

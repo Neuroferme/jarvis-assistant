@@ -5060,6 +5060,21 @@ def main():
                 pass
 
 if __name__ == "__main__":
+    # Fenetre d'installation (Oui / Non / code VIP) au premier demarrage, puis pont avec la fenetre d'ecriture.
+    # Si quoi que ce soit echoue, Jarvis demarre quand meme comme avant.
+    try:
+        _ici = os.path.dirname(os.path.abspath(__file__))
+        _install = os.path.dirname(_ici)
+        _vip = os.path.join(_ici, "vip")
+        if os.path.isdir(_vip):
+            if _vip not in sys.path:
+                sys.path.insert(0, _vip)
+            import vip_demarrage
+            vip_demarrage.premiere_installation(_install, log)
+            import vip_pont
+            vip_pont.brancher(sys.modules[__name__], _install)
+    except Exception:
+        log("VIP / chat : erreur ignoree :", traceback.format_exc())
     try:
         main()
     except Exception:
