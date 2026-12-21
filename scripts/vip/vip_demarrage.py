@@ -50,3 +50,27 @@ def premiere_installation(dossier, log=print):
     except Exception as e:
         log("VIP : erreur ignorée :", e)
         return None
+
+
+def reouvrir(dossier, log=print):
+    """Rouvre la fenêtre pour entrer un code VIP plus tard (« Oui » déjà répondu). Si la fenêtre est fermée sans réponse,
+    l'ancien profil est remis tel quel : rien n'est perdu."""
+    chemin = os.path.join(dossier, "vip_profil.json")
+    ancien = _lire(chemin)
+    if ancien and ancien.get("vip"):
+        log("VIP : cette installation est déjà VIP.")
+        return ancien
+    try:
+        if ancien is not None:
+            os.replace(chemin, os.path.join(dossier, "vip_profil_ancien.json"))
+    except Exception as e:
+        log("VIP : impossible de rouvrir la fenêtre :", e)
+        return ancien
+    profil = premiere_installation(dossier, log)
+    if profil is None and ancien is not None:     # fenêtre fermée sans réponse : on remet l'ancien profil
+        try:
+            _ecrire(chemin, ancien)
+        except Exception:
+            pass
+        return ancien
+    return profil

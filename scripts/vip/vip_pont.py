@@ -68,6 +68,18 @@ def brancher(jarvis, dossier):
 
     DEMANDE_CHAT = re.compile(r"\b(ouvr\w*|lanc\w*|affich\w*|montr\w*)\b.{0,25}\b(t?.?chat(?!\s*-?\s*g\s*p\s*t)|tchatche|fen[eê]tre d.[ée]criture|[ée]crire)\b|\bje (veux|voudrais|vais) (t.)?[ée]crire\b", re.I)
 
+    DEMANDE_CODE = re.compile(r"\b(j.ai|jai|entrer|rentrer|mettre|saisir|taper|donner|ajouter)\b.{0,30}\b(code|licence|licen[cs]e)\b.{0,15}\bvip\b|\bvip\b.{0,25}\b(code|licence)\b|\b(code|licence)\s+vip\b", re.I)
+
+    def ouvrir_licence():
+        try:
+            py = sys.executable or "python"
+            pw = os.path.join(os.path.dirname(py), "pythonw.exe")
+            subprocess.Popen([pw if os.path.isfile(pw) else py, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vip_licence.py")], cwd=dossier)
+            return True
+        except Exception as e:
+            log("VIP : ouverture impossible :", e)
+            return False
+
     # ce qui vient du micro : ignoré si le micro est coupé ; sinon on repasse en mode voix
     traiter_original = jarvis.traiter_commande
 
@@ -78,6 +90,9 @@ def brancher(jarvis, dossier):
             ecrit_jusqua[0] = 0.0
             try:
                 bas = str(txt).lower()
+                if re.search(jarvis.MOTS_REVEIL, bas) and DEMANDE_CODE.search(bas) and ouvrir_licence():
+                    jarvis.parler("Voilà, tape ton code dans la fenêtre.")
+                    return None
                 if re.search(jarvis.MOTS_REVEIL, bas) and DEMANDE_CHAT.search(bas) and ouvrir_chat():
                     jarvis.parler("Voilà, tu peux m'écrire.")
                     return None

@@ -38,7 +38,7 @@
   "scripts/media_control.py": "49229a1fbb3867472be87079c3f65bc852052a747466adafbd05fed559ff2865",
   "scripts/memoire_evolutive.py": "977bf3fee27cc1fc305127bd75e91ee46bad53fb35e84b49db3419e68720af9e",
   "scripts/minuteur_jarvis.py": "2839dcbc37f4e7bf572c63c2e185d155f6c1062dfa2c1f8fa137b27cc4a838e4",
-  "scripts/mise_a_jour.py": "6dc42d47f759d15508ff2ae7ad0e02128f6a0b552f166adc2536f5acb8cd85e9",
+  "scripts/mise_a_jour.py": "a114fe4e406c0f0f91e4e89cb9d3f9c759d57f1b1ff04a11df461b9b0e9213b0",
   "scripts/modes_avances.py": "42c01ff0f31eea1b0f0164614678349f4553449c98d43148700bb429542ffce2",
   "scripts/planificateur_json.py": "caa2930801a62c5b2f3d86a5601ba3643b29b7bf38f51e977fb41db85d887b06",
   "scripts/routeur_specialistes.py": "20b3dc893b0a5831399863c88304b7021fad6b12bdd06f187608f8b4135eca05",
@@ -53,14 +53,15 @@
   "scripts/vip/vip_codes.py": "0c17e72aab7f91f70b665895c8954cafc8d4bea3868cd0a7d9a4c2ce1536187b",
   "scripts/vip/vip_config.json": "af82557bb5c0370bea9322d39ea28a8d788a9fdc5a78ce8618616bb2732ec511",
   "scripts/vip/vip_crypto.py": "f486851b5df34cd126e415a7a3874c2819a1424d5dc63fbce358e2952b7dc889",
-  "scripts/vip/vip_demarrage.py": "4e0ea17068130003d187b2529409a84288b006a82d26611266978cad4179cc37",
+  "scripts/vip/vip_demarrage.py": "2cc816917b7e6b8bc8a9b9bef05890816a4588398ae416b45bc9b4157fdca59a",
   "scripts/vip/vip_install.py": "d15ada5a7999c7e920f68cad680d77287347607b977cc10b16b4243a6780da0a",
+  "scripts/vip/vip_licence.py": "174d60d754c04395194295c3e26d289c750a6b266182f66f09d6428272e408e8",
   "scripts/vip/vip_noms.py": "12f4741036360633f1cc7e7c8092dbc1c063777e8ab1dd79275b80e6f30f45b8",
-  "scripts/vip/vip_pont.py": "3bfbf22fd4625f81be7bb2e7076180b80bf3bd81055df7a97f79b7a44b8f9be4",
+  "scripts/vip/vip_pont.py": "3966ba38258de15f269354665062694ba717adba2cf62156c5f4e17af9e66fd5",
   "scripts/vip/vip_ui.py": "c077e5f8e6b0f0e305c0e333c92e57ac611fd8f25d22e16f622b53d4f1eb1b2a",
   "scripts/voix_humaine.py": "8c8bf8b4a80cbffcf7c67a796dbdabb2f906c108747e6d62710f4b572299c132",
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-1111"
+ "version": "2026.12.21-1125"
 }
