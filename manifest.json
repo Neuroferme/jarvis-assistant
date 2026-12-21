@@ -22,7 +22,7 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "83b7e22370b2b88d4998505825cebce3c2c51183d4ef63fa1634a9f86b79ebfc",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "08dbf078dc9f3e605d2eb9093ffc9c171b1e32fd6e54d6a87c147be01c60f919",
+  "scripts/discussion_fluide.py": "06be8a6713bf7cd8a580c2ed016124d994560d42653d43a2555cbde522e3ffac",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
   "scripts/gemini_api.py": "6251b473b47c4444a72b3f095b285ece66042d9b953cd6b3913facc65b553de3",
@@ -66,5 +66,5 @@
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-1544"
+ "version": "2026.12.21-1637"
 }

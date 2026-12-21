@@ -1429,6 +1429,55 @@ def _repli_gemini(dem, d_abord=False, faits="", wiki=("", "")):
         return False
 
 
+_DERNIER_LONG = {"texte": ""}
+
+
+def _lire_a_voix_haute(texte):
+    """Dit un long texte a voix haute (sans le reecrire dans le chat)."""
+    global _restant, en_parole
+    texte = str(texte)
+    if NOM_IA != "Jarvis":
+        texte = texte.replace("code Jarvis", "code_jarvis_").replace("Jarvis", NOM_IA).replace("code_jarvis_", "code Jarvis")
+    if NOM_USER != "Virus":
+        texte = texte.replace("Virus", NOM_USER)
+    phrases = []
+    debut = True
+    for p in re.split(r"(?<=[.!?])\s+", texte.strip()):
+        if p.strip() and re.search(r"\w", p):
+            phrases.extend(_decouper(p.strip(), premier=60 if debut else 150))
+            debut = False
+    if not phrases:
+        return False
+    with _verrou:
+        ep = _epoque
+        _restant += len(phrases)
+        en_parole = True
+    for p in phrases:
+        file_voix.put((ep, p))
+    return True
+
+
+def _dernier_texte_long():
+    """Le dernier long texte ecrit dans le chat (en memoire, sinon dans chat_sortant.jsonl)."""
+    if _DERNIER_LONG.get("texte"):
+        return _DERNIER_LONG["texte"]
+    try:
+        import json as _js
+        _chat = os.path.join(os.path.dirname(DOSSIER_SCRIPTS), "chat_sortant.jsonl")
+        with open(_chat, encoding="utf-8") as _f:
+            lignes = _f.readlines()[-30:]
+        for _l in reversed(lignes):
+            try:
+                t = str(_js.loads(_l).get("texte", ""))
+            except Exception:
+                continue
+            if len(t) > 300:
+                return t
+    except Exception:
+        pass
+    return ""
+
+
 def _gemini_long(dem):
     """Demande longue (resume, explique, N lignes...) : si une cle Gemini existe, Gemini repond en entier dans la fenetre de chat, la voix dit juste que c'est ecrit. True si pris en charge."""
     try:
@@ -1448,12 +1497,14 @@ def _gemini_long(dem):
                         "en respectant exactement la longueur demandée. Pas de mise en forme : pas de titres, pas d'étoiles, pas de listes à puces. Des phrases normales et des paragraphes courts.")
             texte = gemini_cle.discuter(dem, consigne, cle, max_tokens=4096, delai=90)
             log("Gemini a rédigé une réponse longue :", len(texte), "caractères")
+            _DERNIER_LONG["texte"] = texte.strip()
             _chat = os.path.join(os.path.dirname(DOSSIER_SCRIPTS), "chat_sortant.jsonl")
             if os.path.isfile(_chat):
                 import json as _js
                 with open(_chat, "a", encoding="utf-8") as _f:
                     _f.write(_js.dumps({"t": time.time(), "texte": texte.strip()}, ensure_ascii=False) + "\n")
-                parler(f"Voilà, c'est écrit dans la fenêtre du chat, {NOM_USER}. Si elle est fermée, dis : ouvre le chat.")
+                parler(f"Voilà, c'est écrit dans la fenêtre du chat, {NOM_USER}. Je te le lis. Pour m'arrêter, dis : stop.")
+                _lire_a_voix_haute(texte)
             else:
                 parler(texte, debut=True)
             _historique_ajouter_jarvis("assistant", "(texte long écrit dans le chat)")
@@ -4780,6 +4831,12 @@ def traiter_commande(txt):
             parler(_txt)
         else:
             parler("Je n'arrive pas à lire les composants de ce PC, " + NOM_USER + ".")
+        return
+    if re.search(r"\b(lis|lire|lit|lisez|relis|relire)\b", dem) and _contient(dem, "voix haute", "haute voix", "histoire", "texte", "résumé", "resume", "ci dessus", "ci-dessus", "ce que tu as écrit", "ce que tu viens d'écrire") and not _contient(dem, "mail", "fichier", "page", "document", "article", "écran", "ecran", "message", "dossier"):
+        _t_long = _dernier_texte_long()
+        if _t_long and _lire_a_voix_haute(_t_long):
+            return
+        parler("Je n'ai pas de texte à lire pour le moment, " + NOM_USER + ". Demande-moi d'abord une histoire ou un résumé.")
         return
     _mv = re.search(r"\b(?:ma ville (?:est|c'est)|j'habite (?:à|a|au|en|dans))\s+(?:la ville de\s+|le\s+|la\s+)?([a-zà-ÿ' -]{2,40})$", dem.strip(" .!?"), re.I)
     if _mv:
