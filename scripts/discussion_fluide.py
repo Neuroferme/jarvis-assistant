@@ -1311,6 +1311,30 @@ def _tutoyer_jarvis(texte):
 
 
 
+def _repli_gemini(dem):
+    """LM Studio absent : si une cle Gemini est rangee sur ce PC, Gemini repond a la place. True si une reponse a ete dite."""
+    try:
+        if DOSSIER_SCRIPTS not in sys.path:
+            sys.path.insert(0, DOSSIER_SCRIPTS)
+        import gemini_cle
+        cle = gemini_cle.lire_cle()
+        if not cle:
+            return False
+        consigne = f"Tu es {NOM_IA}, l'assistant vocal de {NOM_USER}. Tu le tutoies. Réponds en français, en une à trois phrases courtes, sans liste ni mise en forme."
+        try:
+            texte = gemini_cle.discuter(dem, consigne, cle)
+        except gemini_cle.QuotaAtteint:
+            parler(f"Je n'ai plus de réponses gratuites pour le moment, {NOM_USER}. Réessaie plus tard.")
+            return True
+        log("Gemini a répondu à la place de LM Studio.")
+        parler(texte, debut=True)
+        _historique_ajouter_jarvis("assistant", texte)
+        return True
+    except Exception as e:
+        log("Gemini de secours : échec :", e)
+        return False
+
+
 def _discussion_libre(dem):
     """Discussion libre avec LM Studio : la reponse arrive en flux et Jarvis parle des la premiere phrase."""
     if lm_changement:
@@ -1448,8 +1472,8 @@ def _discussion_libre(dem):
             parler("Je n'ai pas de réponse, Virus.")
     except Exception as e:
         log("Erreur LM Studio :", e)
-        if not parle_deja:
-            parler("Je n'arrive pas à joindre LM Studio, Virus.")
+        if not parle_deja and not _repli_gemini(dem):
+            parler(f"Je n'arrive pas à joindre LM Studio, {NOM_USER}. Tu peux me donner une clé Gemini : dis « mets ma clé Gemini ».")
 
 
 def _contient(dem, *mots):
@@ -4356,6 +4380,17 @@ def traiter_commande(txt):
         _preparer_suppression(dem)
         return
 
+    # --- cle Gemini : ouvre la fenetre pour la coller (voix : « mets ma cle Gemini ») ---
+    if re.search(r"\b(mets?|mettre|entrer|rentrer|saisir|ajouter|donner|changer|modifier|enregistrer)\b.{0,25}\b(cl[ée]|clef)\b.{0,20}\b(g[ée]mini|jemini|djemini)\b|\b(cl[ée]|clef)\s+(de\s+)?(g[ée]mini|jemini)\b", dem, re.I):
+        try:
+            _py = sys.executable or "python"
+            _pw = os.path.join(os.path.dirname(_py), "pythonw.exe")
+            subprocess.Popen([_pw if os.path.isfile(_pw) else _py, os.path.join(DOSSIER_SCRIPTS, "gemini_fenetre.py")], cwd=DOSSIER_SCRIPTS)
+            parler("Voilà, colle ta clé Gemini dans la fenêtre.")
+        except Exception as e:
+            log("Fenêtre clé Gemini : impossible de l'ouvrir :", e)
+            parler("Je n'arrive pas à ouvrir la fenêtre de la clé.")
+        return
     # --- creer un dossier / fichier sur le bureau (direct, sans souris) ---
     if _contient(dem, "image", "icône", "icone", "logo", "illustration", "dessin") and _contient(dem, "génère", "genere", "générer", "crée", "cree", "créer", "creer", "fais", "fait", "dessine", "dessiner"):
         sujet = re.sub(r"^.*?(?:image|ic[ôo]ne|logo|illustration|dessin)\s*(?:de\s+|d'|du\s+|des\s+)?", "", dem, flags=re.I)

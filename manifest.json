@@ -22,10 +22,12 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "83b7e22370b2b88d4998505825cebce3c2c51183d4ef63fa1634a9f86b79ebfc",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "d738a07e18bf53b3fe8f95f0d53a026c8b4c5d8a1c75887a0d9d6687510348c1",
+  "scripts/discussion_fluide.py": "669ba651b25ec24b0c096290a221296336d0822ee684a59c9b8a1f3aea5b0d22",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
   "scripts/gemini_api.py": "cc40a388713ff71e828bcbe49107a75fad020fa3c3c27a016196440b1ce6e4a4",
+  "scripts/gemini_cle.py": "149d0d90fffac667db5df78d0d12f9a1efa3866ceaf1bb214fea1dedc7771d2a",
+  "scripts/gemini_fenetre.py": "b1ee3dc8107d1f420b02737ccb557ad4d9c30b0013c69cd7e5a38b6a7828ff43",
   "scripts/gen_image_web.py": "762ed3eecc4ab7b24dd78ecfbd195a412b85dec616901288d6ae99aceaa0f8c2",
   "scripts/gerer_ia.py": "fbed616152dcc377b6b341eb4827b4cf670e729e9c839e9f0cfadd182a5b682a",
   "scripts/gerer_liens.py": "730400ced399477eb32611d57c195ebccb879f44298999994f6adc78de7b46c0",
@@ -39,7 +41,7 @@
   "scripts/media_control.py": "49229a1fbb3867472be87079c3f65bc852052a747466adafbd05fed559ff2865",
   "scripts/memoire_evolutive.py": "977bf3fee27cc1fc305127bd75e91ee46bad53fb35e84b49db3419e68720af9e",
   "scripts/minuteur_jarvis.py": "2839dcbc37f4e7bf572c63c2e185d155f6c1062dfa2c1f8fa137b27cc4a838e4",
-  "scripts/mise_a_jour.py": "a114fe4e406c0f0f91e4e89cb9d3f9c759d57f1b1ff04a11df461b9b0e9213b0",
+  "scripts/mise_a_jour.py": "67deb73a4d46f05bcd38f43d2709c7d4b7be1b72d8db41885aebe60bbe5be66d",
   "scripts/modes_avances.py": "42c01ff0f31eea1b0f0164614678349f4553449c98d43148700bb429542ffce2",
   "scripts/planificateur_json.py": "caa2930801a62c5b2f3d86a5601ba3643b29b7bf38f51e977fb41db85d887b06",
   "scripts/routeur_specialistes.py": "20b3dc893b0a5831399863c88304b7021fad6b12bdd06f187608f8b4135eca05",
@@ -64,5 +66,5 @@
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-1203"
+ "version": "2026.12.21-1324"
 }
