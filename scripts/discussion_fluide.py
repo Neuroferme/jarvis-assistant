@@ -1314,6 +1314,9 @@ def _tutoyer_jarvis(texte):
 _RE_REFUS_LM = re.compile(r"^\s*je ne (sais pas|comprends pas la question)\b", re.I)
 
 
+_RE_WEB_LM = re.compile(r"\b(m[ée]t[ée]o|temp[ée]rature|temps qu'il fait|pluie|pr[ée]visions|actualit[ée]s?|infos?|prix|score|r[ée]sultats?|cherche|recherche|internet)\b", re.I)
+
+
 def _gemini_dispo():
     """Vrai si une cle Gemini est rangee sur ce PC."""
     try:
@@ -1325,7 +1328,70 @@ def _gemini_dispo():
         return False
 
 
-def _repli_gemini(dem):
+_RE_SAVOIR = re.compile(r"^(?:et\s+|dis[- ]moi\s+|peux[- ]tu\s+me\s+dire\s+)?(qui|quand|o[ùu]|comment|pourquoi|combien|quel(?:le)?s?|en quelle|[àa] quelle|c'est quoi|qu'est[- ]ce|que veut dire|de quoi|parle[- ]moi de|explique[- ]moi)\b", re.I)
+_RE_PAS_SAVOIR = re.compile(r"\b(tu|ton|ta|tes|toi|vous|mon|ma|mes|moi|je|j'ai|[çc]a va|jarvis|l[ée]o|pc|ordinateur|windows|micro|volume|musique|heure|date|temps|m[ée]t[ée]o)\b", re.I)
+_MOTS_VIDES_WIKI = set("le la les un une des de du d l est sont a ont qui que quoi quand ou où comment pourquoi combien quel quelle quels quelles et en au aux ce cet cette ces il elle on tu je me te se dis moi léo ça ca c qu s y à pas par pour dans sur avec sans entre vers est-ce qu'est peux dire explique parle ne n t m".split())
+
+
+def _wikipedia(question):
+    """Cherche la question sur Wikipédia (français). Retourne (titre, extrait utile) ou ("", "") si rien de sûr. Jamais d'erreur."""
+    try:
+        if not _RE_SAVOIR.search(question) or _RE_PAS_SAVOIR.search(question) or _RE_WEB_LM.search(question):
+            return "", ""
+        import urllib.request, urllib.parse, json as _js, unicodedata
+        base = os.environ.get("JARVIS_WIKI_BASE", "https://fr.wikipedia.org") + "/w/api.php"
+
+        def _get(params):
+            params = dict(params, format="json", utf8=1)
+            req = urllib.request.Request(base + "?" + urllib.parse.urlencode(params), headers={"User-Agent": "Jarvis/1.0 (assistant vocal personnel)"})
+            return _js.loads(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5).read().decode("utf-8"))
+
+        def _norm(t):
+            return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+        mots = [w for w in re.findall(r"[\w'-]+", question.lower()) if w not in _MOTS_VIDES_WIKI and len(w) > 2]
+        if not mots:
+            return "", ""
+        j = _get({"action": "query", "list": "search", "srsearch": " ".join(mots), "srlimit": 1})
+        titre = j["query"]["search"][0]["title"]
+        j = _get({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1, "titles": titre})
+        texte = next(iter(j["query"]["pages"].values())).get("extract", "")
+        paras = [p.strip() for p in texte.split("\n") if len(p.strip()) > 40 and not p.strip().startswith("==")]
+        if not paras:
+            return "", ""
+        cles = set(_norm(w) for w in mots)
+        _syn = (("mort", "mouri", "meur", "mourut", "decede", "tue", "assassin", "execut", "guillotin", "suicid", "deces"),
+                ("ne", "nait", "naiss", "naqui"), ("invent", "decouv", "cree", "fond"), ("epous", "mari", "femme"),
+                ("gagne", "victoire", "vainqu", "battu", "defait"), ("guerre", "bataille", "combat"))
+        _q_norm = _norm(question)
+        for groupe in _syn:
+            if any(re.search(r"\b" + g + r"\w*", _q_norm) for g in groupe[:3]):
+                cles.update(groupe)
+        quand = bool(re.search(r"\b(quand|annee|epoque|date|en quelle)\b", _q_norm))
+        notes = []
+        for i, p in enumerate(paras):
+            pn = _norm(p)
+            sc = sum(1 for c in cles if c in pn)
+            if quand and re.search(r"\b1?\d{3}\b", p):
+                sc += 1
+            notes.append((sc, i))
+        choisis = {0}
+        for sc, i in sorted(notes, key=lambda x: (-x[0], x[1]))[:3]:
+            if sc > 0:
+                choisis.add(i)
+        sortie, total = [], 0
+        for i in sorted(choisis):
+            seg = paras[i][:1200]
+            if total + len(seg) > 3000:
+                break
+            sortie.append(seg)
+            total += len(seg)
+        return titre, "\n".join(sortie)
+    except Exception:
+        return "", ""
+
+
+def _repli_gemini(dem, d_abord=False, faits="", wiki=("", "")):
     """LM Studio absent : si une cle Gemini est rangee sur ce PC, Gemini repond a la place. True si une reponse a ete dite."""
     try:
         if DOSSIER_SCRIPTS not in sys.path:
@@ -1334,7 +1400,9 @@ def _repli_gemini(dem):
         cle = gemini_cle.lire_cle()
         if not cle:
             return False
-        consigne = f"Tu es {NOM_IA}, l'assistant vocal de {NOM_USER}. Tu le tutoies. Réponds en français, en une à trois phrases courtes, sans liste ni mise en forme."
+        consigne = f"Tu es {NOM_IA}, l'assistant vocal de {NOM_USER}. Tu le tutoies. Réponds en français, en une à trois phrases courtes, sans liste ni mise en forme. N'invente rien : si tu n'es pas sûr, dis-le simplement. Ne dis jamais que tu as fait une action sur le PC."
+        if faits:
+            consigne += f" Ce que tu sais de {NOM_USER} : {faits}"
         try:
             _ctx = ""
             try:
@@ -1343,11 +1411,16 @@ def _repli_gemini(dem):
             except Exception:
                 _ctx = ""
             _q = (("Conversation récente :\n" + _ctx + "\nDernière demande : ") if _ctx else "") + dem
+            if wiki and wiki[1]:
+                _q += ("\n\nExtrait de Wikipédia (" + wiki[0] + ") : " + wiki[1] +
+                       "\nAppuie-toi sur cet extrait s'il répond à la question. S'il ne répond pas, dis simplement que tu n'es pas sûr, sans rien inventer.")
             texte = gemini_cle.discuter(_q, consigne, cle)
         except gemini_cle.QuotaAtteint:
+            if d_abord:
+                return False        # plus de réponses gratuites : le modèle local prend le relais
             parler(f"Je n'ai plus de réponses gratuites pour le moment, {NOM_USER}. Réessaie plus tard.")
             return True
-        log("Gemini a répondu à la place de LM Studio.")
+        log("Gemini a répondu" + (" en premier." if d_abord else " à la place de LM Studio."))
         parler(texte, debut=True)
         _historique_ajouter_jarvis("assistant", texte)
         return True
@@ -1431,6 +1504,13 @@ def _discussion_libre(dem):
         for _i, _ph in enumerate(_liste):
             parler(_ph, debut=(_i == 0))
         return
+    _deja_hist = False
+    if _gemini_dispo() and not _RE_WEB_LM.search(dem):
+        # une clé Gemini existe : Gemini répond en premier (bien plus fiable que le petit modèle local)
+        _historique_ajouter_jarvis("user", dem)
+        _deja_hist = True
+        if _repli_gemini(dem, d_abord=True, faits=faits, wiki=_wikipedia(dem)):
+            return
     ep = _epoque
     parle_deja = False
     ecarte = False
@@ -1438,9 +1518,12 @@ def _discussion_libre(dem):
     _filtre_pres = not re.search(r"qui es.tu|tu es qui|pr[ée]sente|t'appelles|ton nom|c'est quoi ton", dem, re.I)
     tampon = ""
     refus_lm = ""
-    _historique_ajouter_jarvis("user", dem)
+    if not _deja_hist:
+        _historique_ajouter_jarvis("user", dem)
     _historique_reponse = []
     _historique_flux_termine = False
+    _wk = _wikipedia(dem)
+    _wk_txt = ("\n\nExtrait de Wikipédia (" + _wk[0] + ") — réponds seulement avec ce texte, sans rien inventer :\n" + _wk[1]) if _wk[1] else ""
     try:
         r = requests.post(LM_URL, json={
             "model": LM_MODEL,
@@ -1456,7 +1539,7 @@ def _discussion_libre(dem):
                  " Si la question n'est pas claire ou n'a pas de sens, réponds exactement : Je ne comprends pas la question, Virus."},
                 *_historique_contexte_jarvis(),
                 {"role": "user", "content": (
-                    _souvenirs_prefixe_jarvis(dem) + dem + (
+                    _souvenirs_prefixe_jarvis(dem) + dem + _wk_txt + (
                         "\n\nRésultats Internet en direct :\n" + _web_loc
                         if (_web_loc := (
                             _module("gemini_api")._recherche_web_ddgs(dem, log)

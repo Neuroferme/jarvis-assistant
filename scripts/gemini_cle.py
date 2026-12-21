@@ -6,7 +6,7 @@ import os, sys, re, json, time, base64, urllib.request, urllib.error
 ICI = os.path.dirname(os.path.abspath(__file__))
 BASE = os.environ.get("JARVIS_GEMINI_BASE", "https://generativelanguage.googleapis.com")
 NOM_FICHIER = "gemini_cle.json"
-PREFERES = [r"gemma-4-31b", r"gemma-4", r"gemini-[\d.]+-flash-lite", r"gemini-[\d.]+-flash", r"gemma-3-27b"]
+PREFERES = [r"gemini-[\d.]+-flash-lite", r"gemini-[\d.]+-flash", r"gemma-3-27b", r"gemma-4-31b", r"gemma-4"]
 _modele_cache = {}
 
 
@@ -145,7 +145,7 @@ def _ordre(cle):
     tous = [m for m in tous if "preview" not in m and "image" not in m and "tts" not in m]
     ordre = []
     for motif in PREFERES:
-        for m in tous:
+        for m in sorted(tous, reverse=True):      # les versions les plus récentes d'abord
             if re.search(motif, m) and m not in ordre:
                 ordre.append(m)
     if ordre:
@@ -153,36 +153,46 @@ def _ordre(cle):
     return ordre
 
 
-def discuter(question, consigne, cle=None, max_tokens=400, delai=45):
-    """Retourne le texte de la reponse. Leve QuotaAtteint si la limite gratuite est atteinte, OSError sinon."""
+_FUITE = re.compile(r"\b(Option \d|Persona\s*:|Constraints?\s*:|Acknowledge the|Draft \d|Confirm the user|Maintain the persona|Final (answer|response)\s*:)", re.I)
+
+
+def _extraire(j):
+    try:
+        return "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"] if not p.get("thought")).strip()
+    except Exception:
+        return ""
+
+
+def discuter(question, consigne, cle=None, max_tokens=1024, delai=45):
+    """Retourne le texte de la reponse. Leve QuotaAtteint si la limite gratuite est atteinte, OSError sinon.
+    Si un modele est surchargé (503), plein (429), répond vide ou laisse échapper sa réflexion, on essaie le suivant."""
     cle = cle or lire_cle()
     if not cle:
         raise OSError("pas de cle")
     liste = _ordre(cle)
     if not liste:
         raise OSError("aucun modele")
-    corps = {"contents": [{"role": "user", "parts": [{"text": consigne + "\n\nQuestion : " + question}]}],
-             "generationConfig": {"temperature": 0.7, "maxOutputTokens": int(max_tokens)}}
-    j, dernier, quota = None, 0, False
-    for m in liste[:4]:                      # si un modele est surcharge (503) ou plein (429), on essaie le suivant
+    dernier, quota = 0, False
+    for m in liste[:5]:
+        config = {"temperature": 0.7, "maxOutputTokens": int(max_tokens)}
+        if m.startswith("gemini"):
+            corps = {"systemInstruction": {"parts": [{"text": consigne}]},
+                     "contents": [{"role": "user", "parts": [{"text": question}]}], "generationConfig": config}
+        else:                                 # les modeles Gemma n'ont pas de consigne a part
+            corps = {"contents": [{"role": "user", "parts": [{"text": consigne + "\n\nQuestion : " + question}]}],
+                     "generationConfig": config}
         s, j = _appel("POST", "/v1beta/models/%s:generateContent" % m, cle, corps, delai=delai)
         if s == 200:
-            break
+            texte = _extraire(j)
+            if texte and not _FUITE.search(texte):
+                return re.sub(r"[*#`_]+", "", texte)
+            dernier = -1                      # réponse vide ou réflexion visible : modele suivant
+            continue
         dernier = s
         quota = quota or s == 429
-        if s in (400, 401, 403):
-            break                            # clé refusée : inutile d'insister
+        if s in (401, 403):
+            break                             # clé refusée : inutile d'insister
         time.sleep(1)
-    else:
-        s = dernier
-    if s != 200:
-        if quota:
-            raise QuotaAtteint()
-        raise OSError("Gemini %s" % s)
-    try:
-        texte = "".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"]).strip()
-    except Exception:
-        texte = ""
-    if not texte:
-        raise OSError("reponse vide")
-    return re.sub(r"[*#`_]+", "", texte)
+    if quota:
+        raise QuotaAtteint()
+    raise OSError("Gemini %s" % dernier)
