@@ -18,7 +18,6 @@ import sys
 import time
 import queue
 import ctypes
-import ctypes.wintypes
 import shutil
 import asyncio
 import tempfile
@@ -239,7 +238,7 @@ _epoque = 0          # augmente a chaque "stop" : les phrases de l'ancienne epoq
 _restant = 0         # nombre de phrases demandees et pas encore terminees
 en_parole = False    # vrai tant qu'il reste des phrases a dire (le micro est alors ignore)
 ecoute_libre_jusqua = 0.0
-DUREE_CONVERSATION = 0.0    # 0 = Jarvis ne repond QUE si on dit "Jarvis" (pas de conversation libre)
+DUREE_CONVERSATION = 15.0   # secondes d'inactivite avant retour a l'ecoute stricte
 
 
 def _phrase_finie(ep):
@@ -1017,71 +1016,8 @@ def _lancer_lecture_si_besoin():
                 return
         _touche_media(0xB3)
         log("Playlist : rien ne jouait apres 10 s, touche Lecture envoyee (etats =", etats, ")")
-        time.sleep(4.0)
-        if not asyncio.run(_un_lecteur_joue())[0]:
-            log("Playlist : la touche Lecture n'a rien change, je clique sur le lecteur YouTube")
-            _demarrer_playlist_par_clic()
     except Exception:
         log("Erreur lecture auto :", traceback.format_exc())
-
-
-def _demarrer_playlist_par_clic():
-    """Derniere solution : la fenetre YouTube (peut-etre cachee hors ecran) est ramenee un instant, on clique UNE fois au milieu
-    du lecteur, puis on la remet hors ecran si la musique joue. Rien n'est fait si la musique joue deja."""
-    async def _joue():
-        from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MM
-        mgr = await MM.request_async()
-        for se in list(mgr.get_sessions()):
-            try:
-                if int(se.get_playback_info().playback_status) == 4:
-                    return True
-            except Exception:
-                pass
-        return False
-    try:
-        u = ctypes.windll.user32
-        cibles = [h for h, t in _toutes_fenetres_chrome().items() if "youtube" in t.lower()]
-        if not cibles:
-            log("Playlist : clic impossible, aucune fenetre YouTube trouvee")
-            return
-        h = cibles[0]
-        r = ctypes.wintypes.RECT()
-        u.GetWindowRect(h, ctypes.byref(r))
-        cachee = r.left < -10000
-        if cachee:      # on la ramene sur l'ecran, sans changer son focus
-            u.ShowWindow(h, 9)                                  # si elle etait reduite dans la barre des taches, on la remet
-            u.SetWindowPos(h, 0, 200, 100, 0, 0, 0x0011)      # meme taille, au premier plan, sans prendre le focus
-            time.sleep(1.5)
-        u.GetWindowRect(h, ctypes.byref(r))
-        l, t, w, hh = r.left, r.top, r.right - r.left, r.bottom - r.top
-        if asyncio.run(_joue()):
-            log("Playlist : la musique joue deja, pas de clic")
-        else:
-            ec_l, ec_h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
-            cx, cy = l + int(w * 0.53), t + int(hh * 0.66)
-            if not (30 < cx < ec_l - 30 and 30 < cy < ec_h - 30):
-                log("Playlist : clic annule, la fenetre YouTube n'est pas sur l'ecran (position %s,%s taille %sx%s)" % (l, t, w, hh))
-                return
-            import pyautogui
-            u.SetForegroundWindow(h)
-            time.sleep(0.6)
-            ancien = pyautogui.position()
-            x, y = cx, cy                                       # le gros bouton lecture au milieu de la video
-            pyautogui.click(x, y)
-            log("Playlist : clic sur le lecteur en", x, y)
-            time.sleep(2.5)
-            try:
-                pyautogui.moveTo(ancien[0], ancien[1])
-            except Exception:
-                pass
-            if not asyncio.run(_joue()):
-                log("Playlist : la musique ne joue toujours pas apres le clic (fenetre laissee visible)")
-                return
-            log("Playlist : la musique joue apres le clic")
-        if cachee:
-            u.SetWindowPos(h, 0, -32000, -32000, 0, 0, 0x0015)
-    except Exception:
-        log("Erreur clic playlist :", traceback.format_exc())
 
 
 def _chemin_firefox():
@@ -1205,15 +1141,174 @@ _RE_FAUSSE_ACTION = re.compile(
 
 
 # phrases de presentation / de limites que Virus ne veut plus entendre ("je suis l'intelligence artificielle de Virus, je ne peux rien faire sur ton bureau...")
-_RE_PRESENTATION = re.compile(
-    r"(\bje suis (?:l'|un |une )?(?:intelligence artificielle|ia\b|assistant|assistante|mod[èe]le)|en tant qu(?:e|')\s*(?:ia|intelligence|assistant)|"
-    r"taire (?:son|mon|ce) nom|red[ée]clench|interf[ée]r)", re.I)
-# les limites ("je ne peux rien faire sur le PC...") ne sont JAMAIS dites, meme si Virus demande qui est Jarvis
-_RE_LIMITES = re.compile(
-    r"(\bje ne peux (?:donc |alors )?(?:rien|ni|pas conna[îi]tre|pas ex[ée]cuter)\b|\bje ne peux pas (?:faire|cr[ée]er|ouvrir|acc[ée]der|modifier|lancer|agir|interagir|ex[ée]cuter|effectuer|contr[ôo]ler|g[ée]rer)|"
-    r"mon r[ôo]le (?:est|se limite)|je suis (?:uniquement|seulement) (?:l[àa] )?pour|action mat[ée]rielle|"
-    r"\bje n'ai pas (?:la possibilit[ée]|acc[èe]s|la capacit[ée]|de moyen)|\bje ne dispose pas|"
-    r"je r[ée]ponds (?:uniquement|seulement) avec des mots|sur (?:ton|votre|le) (?:bureau|pc)\b)", re.I)
+# Les capacités et les limites réelles peuvent être expliquées.
+_RE_PRESENTATION = re.compile(r"(?!)")
+_RE_LIMITES = re.compile(r"(?!)")
+
+# --- Historique conversationnel persistant JARVIS ---
+_HIST_PATH = os.path.join(os.path.dirname(LOG_FILE), "historique_conversations.json")
+_HIST_LOCK = threading.RLock()
+_HIST_OK = True
+_HIST_DATA = {"version": 1, "conversations": []}
+
+def _historique_conversations_jarvis():
+    import json
+    global _HIST_OK, _HIST_DATA
+    if not os.path.isfile(_HIST_PATH):
+        return
+    try:
+        with open(_HIST_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or not isinstance(data.get("conversations"), list):
+            raise ValueError("Format d'historique invalide")
+        _HIST_DATA = data
+    except Exception as e:
+        _HIST_OK = False
+        log("Historique : fichier illisible, aucune écriture pour préserver les données :", e)
+
+def _historique_sauver_jarvis():
+    import json
+    if not _HIST_OK:
+        return
+    tmp = _HIST_PATH + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_HIST_DATA, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, _HIST_PATH)
+    except Exception as e:
+        log("Historique : erreur de sauvegarde :", e)
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+
+_historique_conversations_jarvis()
+_HIST_ACTIVE = {
+    "id": str(uuid.uuid4()),
+    "started_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    "messages": []
+}
+_HIST_DATA["conversations"].append(_HIST_ACTIVE)
+
+def _historique_ajouter_jarvis(role, content):
+    with _HIST_LOCK:
+        _HIST_ACTIVE["messages"].append({
+            "role": role,
+            "content": str(content),
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        })
+        _HIST_ACTIVE["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        _historique_sauver_jarvis()
+
+def _historique_contexte_jarvis():
+    with _HIST_LOCK:
+        # Le dernier message est la demande actuelle : elle est déjà ajoutée séparément.
+        anciens = _HIST_ACTIVE["messages"][:-1]
+        return list(anciens[-40:])  # 20 échanges maximum
+
+# --- Fin de l'historique conversationnel ---
+# --- Recherche dans les anciennes conversations ---
+_RE_SOUVENIR = re.compile(
+    r"(retrouve(?:-moi)? (?:notre|la|cette|nos)? ?(?:discussion|conversation|[ée]change)s?|"
+    r"(?:tu )?te souviens|souviens[- ]tu|tu (?:te )?rappelles?|rappelle[- ]toi|"
+    r"qu'est[- ]ce (?:qu'|que )?on (?:avait|a) (?:d[ée]cid[ée]|dit|pr[ée]vu|convenu|parl[ée])|"
+    r"de quoi (?:on|nous) (?:avait|avons|a) parl[ée]|on avait (?:d[ée]cid[ée]|dit|pr[ée]vu|parl[ée])|"
+    r"notre (?:derni[èe]re )?(?:discussion|conversation))", re.I)
+_RE_QUESTION_PERSO = re.compile(r"(quel(?:le)?s? (?:est|sont|[ée]tait|[ée]taient) (?:mon|ma|mes)\b|c'est quoi (?:mon|ma|mes)\b|comment (?:s'appelle|je m'appelle|s'appellent)|(?:tu )?(?:sais|connais) (?:mon|ma|mes)\b)", re.I)
+_RE_REPONSE_VIDE = re.compile(r"je ne (?:connais|sais) pas|rien retrouv|je n'ai pas (?:de r[ée]ponse|compris)", re.I)
+_MOTS_VIDES = set("le la les un une des de du d l et ou a au aux en sur sous dans pour par avec sans que qui quoi quel quelle quels quelles est es suis sont etait ete avait avais ai as on nous vous tu te ton ta tes mon ma mes notre nos votre vos ce cet cette ces se sa son ses y ne pas plus ca cela ceci moi toi lui elle il ils elles je j m t s c qu n retrouve discussion conversation echange echanges souviens souvient rappelle rappelles decide dit prevu convenu parle parlait derniere avoir etre fait faire peux peut veux veut dis dire donne raconte explique parle parler montre cherche dites donnez".split())
+
+def _sans_accents_jarvis(s):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+
+def _historique_recherche_jarvis(dem):
+    """Retourne None si la demande n'est pas une recherche de souvenir, sinon un texte de passages retrouves (ou '')."""
+    explicite = bool(_RE_SOUVENIR.search(dem))
+    # Recherche automatique : pour toute demande, on regarde d'abord dans les anciennes conversations.
+    mots = [m for m in re.findall(r"[a-z0-9]+", _sans_accents_jarvis(dem)) if len(m) > 2 and m not in _MOTS_VIDES]
+    if not mots:
+        return "" if explicite else None
+    candidats = []
+    with _HIST_LOCK:
+        for conv in _HIST_DATA.get("conversations", []):
+            msgs = conv.get("messages", [])
+            for i, m in enumerate(msgs):
+                if conv is _HIST_ACTIVE and i >= len(msgs) - 1:
+                    continue  # la demande en cours
+                brut = str(m.get("content", ""))
+                if m.get("role") == "assistant" and _RE_REPONSE_VIDE.search(brut):
+                    continue  # une ancienne reponse 'je ne sais pas' ne prouve rien
+                if m.get("role") == "user" and (brut.strip().endswith("?") or re.match(r"\s*(?:quel|quelle|c'est quoi|comment|est-ce|tu sais|tu connais)", brut, re.I)):
+                    continue  # une ancienne question n'apporte pas d'information
+                texte = _sans_accents_jarvis(brut)
+                note = sum(1 for w in mots if w in texte)
+                if note and (explicite or note * 2 >= len(mots)):
+                    candidats.append((note, conv.get("started_at", ""), i, conv))
+    if not candidats:
+        return "" if explicite else None
+    candidats.sort(key=lambda c: (c[0], c[1]), reverse=True)
+    sortie, vus = [], set()
+    for note, debut, i, conv in candidats[:5]:
+        if (id(conv), i) in vus:
+            continue
+        vus.add((id(conv), i))
+        msgs = conv["messages"]
+        morceau = []
+        for j in range(max(0, i - 1), min(len(msgs), i + 2)):
+            qui = "Virus" if msgs[j].get("role") == "user" else "Jarvis"
+            morceau.append(qui + " : " + str(msgs[j].get("content", ""))[:300])
+        sortie.append("[" + str(debut)[:10] + "] " + " / ".join(morceau))
+    return "\n".join(sortie)
+
+# --- Fin de la recherche dans les anciennes conversations ---
+
+def _souvenirs_prefixe_jarvis(dem):
+    # Les souvenirs sont mis DANS le message de Virus : Qwen refuse un 2e message 'system' apres l'historique.
+    msgs = _souvenirs_messages_jarvis(dem)
+    if not msgs:
+        return ""
+    return "[Notes internes, ne les cite pas telles quelles] " + msgs[0]["content"] + "\n\nDemande de Virus : "
+
+def _souvenirs_messages_jarvis(dem):
+    try:
+        trouve = _historique_recherche_jarvis(dem)
+    except Exception as e:
+        log("Recherche d'anciennes conversations : erreur :", e)
+        return []
+    if trouve is None:
+        return []
+    if not trouve:
+        return [{"role": "system", "content": "Tu as cherché dans tes anciennes conversations et tu n'as rien trouvé. Réponds exactement : Je n'ai rien retrouvé là-dessus, Virus."}]
+    if _RE_SOUVENIR.search(dem):
+        return [{"role": "system", "content": "Voici des passages retrouvés dans tes anciennes conversations avec Virus (le plus pertinent d'abord) :\n" + trouve + "\nRéponds à la demande de Virus en une ou deux phrases courtes, en te basant UNIQUEMENT sur ces passages, en le tutoyant. Si les passages ne répondent pas, dis : Je n'ai rien retrouvé là-dessus, Virus."}]
+    return [{"role": "system", "content": "Passages retrouvés dans tes anciennes conversations avec Virus (peut-être utiles) :\n" + trouve + "\nSi ces passages répondent à la demande de Virus, utilise-les pour répondre (une phrase courte, en le tutoyant). S'ils ne concernent pas sa demande, ignore-les complètement et réponds normalement."}]
+
+# --- Tutoiement force (filtre de securite, Virus est toujours tutoye) ---
+_TU_REMPLACEMENTS = [
+    (r"\bje vous [ée]coute\b", "je t'écoute"),
+    (r"\bvous [êe]tes\b", "tu es"), (r"\bvous avez\b", "tu as"),
+    (r"\bvous pouvez\b", "tu peux"), (r"\bvous voulez\b", "tu veux"),
+    (r"\bvous souhaitez\b", "tu souhaites"), (r"\bvous allez\b", "tu vas"),
+    (r"\bvous devez\b", "tu dois"), (r"\bvous savez\b", "tu sais"),
+    (r"\bvous aimez\b", "tu aimes"), (r"\bvous dites\b", "tu dis"),
+    (r"\bvous demandez\b", "tu demandes"), (r"\bvous cherchez\b", "tu cherches"),
+    (r"\bvotre\b", "ton"), (r"\bvos\b", "tes"),
+    (r"\bvous\b", "te"),
+]
+
+def _tutoyer_jarvis(texte):
+    try:
+        for motif, rempl in _TU_REMPLACEMENTS:
+            texte = re.sub(motif, lambda m, r=rempl: (r[0].upper() + r[1:]) if m.group(0)[0].isupper() else r, texte, flags=re.I)
+    except Exception:
+        pass
+    return texte
+
 
 
 def _discussion_libre(dem):
@@ -1238,7 +1333,7 @@ def _discussion_libre(dem):
             "Les programmes : ouvrir et fermer une application, ouvrir tes sites et tes liens, lancer un jeu.",
             "Les fichiers : créer ou supprimer un dossier ou un fichier sur le bureau, en retrouver un, ou chercher dans leur contenu.",
             "L'écran : regarder une fenêtre, cliquer, faire un clic droit, et régler une erreur Windows.",
-            "Internet : la météo de ta ville, la date, l'heure, et des recherches.",
+            "Internet : la météo de Hautmont, la date, l'heure, et des recherches.",
             "Discord : envoyer des messages, avec ta confirmation.",
             "Les minuteurs et les comptes à rebours.",
             "Les téléchargements : te prévenir quand un gros téléchargement est fini, ouvrir le dernier, ou éteindre le PC à la fin.",
@@ -1255,21 +1350,26 @@ def _discussion_libre(dem):
     # on laisse la presentation seulement si Virus la demande (qui es-tu, comment tu t'appelles...)
     _filtre_pres = not re.search(r"qui es.tu|tu es qui|pr[ée]sente|t'appelles|ton nom|c'est quoi ton", dem, re.I)
     tampon = ""
+    _historique_ajouter_jarvis("user", dem)
+    _historique_reponse = []
+    _historique_flux_termine = False
     try:
         r = requests.post(LM_URL, json={
             "model": LM_MODEL,
             "reasoning_effort": "none",
             "messages": [
                 {"role": "system", "content": "Tu es " + NOM_IA + ", l'assistant vocal français de " + NOM_USER + ", sur Windows 11. " + faits +
-                 " Réponds naturellement et directement en 1 ou 2 phrases courtes. Mais si on te demande un résumé, une explication ou une histoire, réponds en 8 à 12 phrases courtes. Jamais de markdown, de balises, de liste ni d'étapes."
-                 " IMPORTANT : dans cette discussion tu ne peux RIEN faire sur le PC, tu réponds seulement avec des mots."
-                 " Ne te présente jamais, ne parle jamais de ton nom, de ce que tu es, ni de ce que tu peux ou ne peux pas faire : réponds uniquement à la question."
+                 " Réponds par UNE seule phrase courte (moins de 15 mots), sans commentaire, sans anecdote, sans rien ajouter : si on te donne une information, réponds seulement « Noté, Virus. » ; si on te pose une question, donne seulement la réponse. Seulement si on te demande explicitement un résumé, une explication ou une histoire, réponds en 8 à 12 phrases courtes. Tutoie toujours Virus (tu, ton, ta, te), ne le vouvoie JAMAIS : n'écris jamais « vous », « votre » ni « vos ». Exemples : « Ton chiffre préféré est le treize, Virus. » et « Je ne connais pas ton chiffre préféré, Virus. » Même quand il parle de toi ou te fait une remarque, réponds par une seule phrase courte. Jamais de markdown, de balises, de liste ni d'étapes."
+                 " IMPORTANT : dans cette discussion libre tu réponds seulement avec des mots. Les actions sur le PC (musique, volume, applications...) sont gérées à part par des commandes vocales : ne dis donc jamais que tu es incapable d'agir sur le PC."
+                 " Ne te présente pas de toi-même. Si on te demande qui tu es ou ce que tu peux faire, réponds honnêtement en une phrase : un assistant vocal qui discute et qui exécute des commandes sur le PC."
                  " Ne dis jamais que tu as fait, que tu fais ou que tu vas faire une action (ouvrir, créer, installer, télécharger, étape, en cours...)."
-                 " N'invente rien. Si tu n'es pas sûr de la réponse, réponds exactement : Je ne sais pas, Virus."
+                 " Si Virus te demande ton avis, ce que tu préfères ou ce qui est le mieux entre deux choses, donne TOUJOURS un choix net en une phrase courte avec une raison (par exemple : « Firefox, il respecte mieux ta vie privée. »), comme un ami qui tranche. Ne dis jamais « je n'ai pas d'avis », « ça dépend » ou « en tant qu'IA »."
+                  " N'invente rien. Si tu n'es pas sûr de la réponse, réponds exactement : Je ne sais pas, Virus."
                  " Si la question n'est pas claire ou n'a pas de sens, réponds exactement : Je ne comprends pas la question, Virus."},
+                *_historique_contexte_jarvis(),
                 {"role": "user", "content": (
-                    dem + (
-                        "\n\nR?sultats Internet en direct :\n" + _web_loc
+                    _souvenirs_prefixe_jarvis(dem) + dem + (
+                        "\n\nRésultats Internet en direct :\n" + _web_loc
                         if (_web_loc := (
                             _module("gemini_api")._recherche_web_ddgs(dem, log)
                             if (_module("gemini_api") and re.search(r"\b(m[?e]t[?e]o|temp[?e]rature|temps qu'il fait|pluie|pr[?e]visions|actualit[?e]s?|infos?|prix|score|r[?e]sultat|cherche|recherche|internet|qui est|c'est quoi)\b", dem, re.I))
@@ -1292,6 +1392,7 @@ def _discussion_libre(dem):
                 continue
             donnees = ligne[5:].strip()
             if donnees == "[DONE]":
+                _historique_flux_termine = True
                 break
             try:
                 morceau = json.loads(donnees)["choices"][0]["delta"].get("content") or ""
@@ -1306,7 +1407,7 @@ def _discussion_libre(dem):
                 if not fin:
                     break
                 phrase, tampon = tampon[:fin.end()], tampon[fin.end():]
-                phrase = _nettoyer_texte(phrase)
+                phrase = _tutoyer_jarvis(_nettoyer_texte(phrase))
                 if phrase and ((_filtre_pres and _RE_PRESENTATION.search(phrase)) or _RE_LIMITES.search(phrase)):
                     log("Discussion : phrase de presentation ecartee :", phrase)
                     ecarte = True
@@ -1321,8 +1422,9 @@ def _discussion_libre(dem):
                     break
                 if phrase:
                     parler(phrase, debut=not parle_deja)
+                    _historique_reponse.append(phrase)
                     parle_deja = True
-        reste = _nettoyer_texte(re.sub(r"<think>.*?(?:</think>|$)", "", tampon, flags=re.S)) if ep == _epoque else ""
+        reste = _tutoyer_jarvis(_nettoyer_texte(re.sub(r"<think>.*?(?:</think>|$)", "", tampon, flags=re.S))) if ep == _epoque else ""
         if reste and ((_filtre_pres and _RE_PRESENTATION.search(reste)) or _RE_LIMITES.search(reste)):
             log("Discussion : phrase de presentation ecartee :", reste)
             ecarte = True
@@ -1335,7 +1437,10 @@ def _discussion_libre(dem):
             reste = ""
         if reste:
             parler(reste, debut=not parle_deja)
+            _historique_reponse.append(reste)
             parle_deja = True
+        if _historique_flux_termine and ep == _epoque and _historique_reponse:
+            _historique_ajouter_jarvis("assistant", " ".join(_historique_reponse))
         if not parle_deja and ep == _epoque and ecarte:
             parler("Je n'ai pas compris la demande, Virus.")
         elif not parle_deja and ep == _epoque:
@@ -1424,45 +1529,6 @@ def _demander_oui_non(question, delai=75):
     return rep["ok"]
 _PROTEGES_BUREAU = ("image", "jeux", "informatique", "logiciel", "dossier perso", "dossier pro hexadrop",
                     "ia assistant personnel", "logs", "projet jeu neuroferme", "projet jeu hellisfullfrance")
-
-
-def _vider_corbeille():
-    """'vide la corbeille' : demande confirmation (c'est definitif), puis vide la corbeille Windows."""
-    class _RBI(ctypes.Structure):
-        _fields_ = [("cbSize", ctypes.c_uint32), ("taille", ctypes.c_int64), ("nb", ctypes.c_int64)]
-    nb = None
-    try:
-        info = _RBI()
-        info.cbSize = ctypes.sizeof(_RBI)
-        if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info)) == 0:
-            nb = int(info.nb)
-    except Exception:
-        nb = None
-    if nb == 0:
-        parler("La corbeille est déjà vide, Virus.")
-        return
-
-    def faire():
-        try:
-            r = ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7)      # sans fenetre, sans question, sans bruit
-        except Exception:
-            r = -1
-        try:
-            info2 = _RBI()
-            info2.cbSize = ctypes.sizeof(_RBI)
-            reste = int(info2.nb) if ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(info2)) == 0 else None
-        except Exception:
-            reste = None
-        if reste == 0 or (reste is None and r == 0):
-            log("Corbeille videe")
-            parler("C'est fait, la corbeille est vidée, Virus.")
-        else:
-            log("Corbeille : vidage echoue (code %s, reste %s)" % (r, reste))
-            parler("Je n'ai pas réussi à vider la corbeille, Virus.")
-
-    _a_confirmer["action"] = faire
-    _a_confirmer["expire"] = time.time() + 60
-    parler("Tu confirmes que je vide la corbeille, Virus ?%s Ce sera définitif." % ((" Elle contient %d éléments." % nb) if nb else ""))
 
 
 def _preparer_suppression(dem):
@@ -1779,7 +1845,7 @@ def _traiter_probleme_vigie(vg):
 # DISCORD : envoyer un message a un contact (toujours avec confirmation a voix haute)
 # ----------------------------------------------------------------------------
 # nom dit a voix haute (sans accents) -> (nom parle, texte tape dans la recherche de Discord)
-_CONTACTS_DISCORD = {}      # les contacts de chaque personne sont dans reglages_assistant.json ("contacts_discord")
+_CONTACTS_DISCORD = {}  # vide : chacun met ses contacts dans reglages_assistant.json
 
 
 def _contacts_discord():
@@ -2389,18 +2455,9 @@ def _choix_streaming():
     res = []
     try:
         with open(os.path.join(os.path.dirname(LOG_FILE), "reglages_assistant.json"), encoding="utf-8") as f:
-            _reg = json.load(f)
-            for it in (_reg.get("streaming_choix") or []):
+            for it in (json.load(f).get("streaming_choix") or []):
                 if isinstance(it, (list, tuple)) and len(it) == 2 and str(it[1]).strip():
                     res.append((str(it[0]).strip(), str(it[1]).strip()))
-            if not res:
-                # pas de liste de sites : on utilise le lien "streaming" donne a l'installation (un seul site)
-                _u = str((_reg.get("liens") or {}).get("streaming") or "").strip()
-                if _u:
-                    import urllib.parse as _up
-                    _h = (_up.urlparse(_u if "//" in _u else "https://" + _u).hostname or "").replace("www.", "")
-                    _n = (_h.split(".")[-2] if _h.count(".") >= 1 else _h).capitalize() or "Streaming"
-                    res.append((_n, _u))
     except Exception:
         pass
     return res
@@ -3337,6 +3394,10 @@ def _lancer_film(dem):
         return True
     titre_dit = re.sub(r"\s+", " ", re.sub(r"[,;.!?\-]+", " ", d)).strip()
     nom_film = tx if sc >= 0.9 else (titre_dit[:1].upper() + titre_dit[1:])      # le titre que tu as dit, pas une lecture bancale de l'ecran
+    # le film est trouve : on demande avant de lancer
+    if not _demander_oui_non("J'ai trouvé %s. Je le lance ?" % nom_film):
+        parler("D'accord, je ne le lance pas, Virus.")
+        return True
     import pyautogui
     pyautogui.FAILSAFE = False
     log("Films : clic 1 sur '%s' (score %.2f) en %d,%d" % (tx, sc, x + w // 2, y + hh // 2))
@@ -3679,22 +3740,161 @@ def _demande_de_lire_fenetre(dem):
     return False
 
 
+def _premier_plan_yt(fen):
+    """Amene la fenetre YouTube devant (celle deja devant si c'en est une), sans la changer de taille."""
+    u = ctypes.windll.user32
+    fg = u.GetForegroundWindow()
+    h = fg if fg in fen else fen[0]
+    if u.IsIconic(h):
+        u.ShowWindow(h, 9)
+    u.keybd_event(0x12, 0, 0, 0)
+    u.keybd_event(0x12, 0, 2, 0)
+    u.SetForegroundWindow(h)
+    time.sleep(0.6)
+    return h
+
+
+def _demander_3etats(question, delai=60):
+    """Comme _demander_oui_non, mais renvoie "oui", "non" ou None (pas de reponse)."""
+    ev = threading.Event()
+    rep = {"r": None}
+
+    def oui():
+        rep["r"] = "oui"
+        ev.set()
+
+    def non():
+        rep["r"] = "non"
+        ev.set()
+    _attente_oui_non["actif"] = True
+    try:
+        _a_confirmer["action"] = oui
+        _a_confirmer["refus"] = non
+        _a_confirmer["expire"] = time.time() + delai
+        _a_confirmer["strict"] = True
+        _a_confirmer["pas_avant"] = time.time() + 600
+        parler(question)
+        _a_confirmer["pas_avant"] = time.time() + 2.5
+        ev.wait(delai + 2)
+    finally:
+        _attente_oui_non["actif"] = False
+        _a_confirmer["action"] = None
+        _a_confirmer["refus"] = None
+        _a_confirmer["strict"] = False
+        _a_confirmer["pas_avant"] = 0.0
+    return rep["r"]
+
+
+def _fichier_veille_maj():
+    return os.path.join(os.path.dirname(LOG_FILE), "surveille_maj.txt")
+
+
+def _demarrer_veille_maj():
+    m = _module("veille_maj")
+    if m is not None:
+        return m.demarrer({"parler": parler, "log": log, "demander": _demander_3etats})
+    return False
+
+
+def _outils_video():
+    return {"parler": parler, "log": log, "verrou": _verrou_actions, "fenetres_youtube": _fenetres_youtube,
+            "premier_plan": _premier_plan_yt, "capture": _capture_fenetre, "ocr": _ocr_image,
+            "etats": _etats_lecteurs, "plein_ecran": _film_plein_ecran_f, "titre": _titre_fenetre}
+
+
+def _film_plein_ecran_f():
+    """Plein ecran du lecteur YouTube (touche F), comme pour les autres films."""
+    import pyautogui
+    with _verrou_actions:
+        pyautogui.press("f")
+
+
+def _film_partout(titre):
+    """Ouvre un onglet par site (YouTube, puis tes sites de streaming) avec la recherche du film. Aucun film n'est lance."""
+    import pyautogui
+    import urllib.parse
+    pyautogui.FAILSAFE = False
+    titre = re.sub(r"\s+", " ", titre).strip(" .,!?:;")
+    if not titre:
+        parler("Quel film cherches-tu, Virus ?")
+        return
+    parler("Je cherche %s sur tous tes sites, Virus." % titre)
+    ouvert, rate = [], []
+    try:
+        os.startfile("https://www.youtube.com/results?search_query=" + urllib.parse.quote(titre + " film complet en français"))
+        ouvert.append("YouTube")
+        time.sleep(3)
+    except Exception:
+        log("Film partout : YouTube impossible", traceback.format_exc())
+        rate.append("YouTube")
+    sites = _choix_streaming()
+    sites.sort(key=lambda s: 1 if "lozpad" in s[0].lower() else 0)      # Lozpad en dernier : il faut que son onglet soit visible pour utiliser sa barre
+    for nom, url in sites:
+        try:
+            if "hbo" in nom.lower():
+                os.startfile("https://www.hbomax.com/search")
+                time.sleep(6)
+                _copier_texte(titre)
+                with _verrou_actions:
+                    pyautogui.hotkey("ctrl", "v")
+                    time.sleep(0.3)
+                    pyautogui.press("enter")
+                time.sleep(2)
+                ouvert.append(nom)
+            elif "lozpad" in nom.lower():
+                os.startfile(url)
+                h = None
+                for _ in range(20):
+                    time.sleep(1)
+                    h_ = _site_streaming_ouvert()
+                    if h_ and "lozpad" in _titre_fenetre(h_).lower():
+                        h = h_
+                        break
+                if not h:
+                    rate.append(nom)
+                    continue
+                time.sleep(2)
+                _chercher_par_recherche(h, titre, lambda tx: 0.0)       # tape le titre dans la barre de Lozpad, sans rien lancer
+                ouvert.append(nom)
+            else:
+                os.startfile(url)                                       # autre site ajoute plus tard : on ouvre sa page d'accueil
+                ouvert.append(nom + " (accueil seulement)")
+                time.sleep(2)
+        except Exception:
+            log("Film partout : %s impossible" % nom, traceback.format_exc())
+            rate.append(nom)
+    msg = "C'est ouvert : " + ", ".join(ouvert) + ". Je n'ai lancé aucun film, Virus."
+    if rate:
+        msg += " Je n'ai pas réussi pour : " + ", ".join(rate) + "."
+    parler(msg)
+
+
 def traiter_commande(txt):
     global ecoute_libre_jusqua
     clean = txt.strip(" ,.!?;:").lower().replace("’", "'")
+    if en_parole:
+        if time.time() - globals().setdefault("_t_boot", time.time()) < 5.0:
+            return
+        if len(clean.split()) <= 3 and re.search(r"\b(?:stop|arr[êe]te|tais[- ]toi|chut|silence)\b", clean, re.I):
+            arreter_voix()
+        return
     # --- le menu "streaming" attend un numero (sans mot de reveil) ---
     if _attente_choix["options"] and _reponse_choix(clean):
         return
     # --- une confirmation est attendue (ex. suppression) : oui / non, sans mot de reveil ---
     if _a_confirmer["action"] is not None:
         if time.time() < _a_confirmer["expire"]:
-            if re.search(r"\b(%s|confirme|vas-y|vas y)\b" % _MOTS_OUI, clean):
+            if time.time() < _a_confirmer.get("pas_avant", 0.0):      # juste apres la question : on ignore l'echo de la voix de Jarvis
+                return
+            _mo = r"(?:oui|oui oui|ouais|ouai|ouep|d'accord|d accord|vas-y|vas y)" if _a_confirmer.get("strict") else _MOTS_OUI
+            _mn = r"(?:non|nan|non non)" if _a_confirmer.get("strict") else _MOTS_NON
+            if re.search(r"\b(%s|confirme|vas-y|vas y)\b" % _mo, clean):
                 act = _a_confirmer["action"]
                 _a_confirmer["action"] = None
                 _a_confirmer["refus"] = None
                 threading.Thread(target=act, name="confirmation", daemon=True).start()
                 return
-            if re.search(r"\b(%s|annule|laisse|stop)\b" % _MOTS_NON, clean):
+            if re.search(r"\b(%s|annule|laisse|stop)\b" % _mn, clean):
                 refus = _a_confirmer.get("refus")
                 _a_confirmer["action"] = None
                 _a_confirmer["refus"] = None
@@ -3736,17 +3936,9 @@ def traiter_commande(txt):
     if _m_ouv:
         log("Variante entendue : '%s' pris pour 'ouvre %s'" % (dem, _m_ouv.group(1)))
         dem = "ouvre " + _m_ouv.group(1)
-    # la reconnaissance vocale ecrit souvent "Fairfox", "Fairpox", "Firfox" pour "Firefox" : sans ca le volume du PC baissait a la place
-    _dem_ff = re.sub(r"\b(?:fair|faire|fay|fayre|fir|fire|fer|fyre|fare|fier|fiere|fyer)\s?(?:fox|foxe|pox|fock|focs|fax|fex|foks)\b", "firefox", dem, flags=re.I)
-    if _dem_ff != dem:
-        log("Variante entendue : '%s' pris pour '%s'" % (dem, _dem_ff))
-        dem = _dem_ff
 
-    try:
-        if _commande_extinction(clean):
-            return
-    except Exception:
-        log("Commande d'extinction : erreur", traceback.format_exc())
+    if _commande_extinction(clean):
+        return
 
     if not dem:
         parler("Oui Virus.")
@@ -3775,11 +3967,11 @@ def traiter_commande(txt):
             threading.Thread(target=_g.demander_gemini_direct, args=(_q_gem, parler, _nettoyer_texte, log, _a_confirmer), name="gemini-api", daemon=True).start()
             return
 
-    # --- meteo directe de la ville choisie (prioritaire, 0,4 s) ---
-    if _contient(dem, "météo", "meteo", "température", "temperature", "quel temps", "pluie", "prévisions", "previsions") and not _contient(dem, "carte", "gpu", "processeur", "cpu", "pc", "ordinateur", "vram"):
+    # --- meteo directe Hautmont (prioritaire, 0,4 s) ---
+    if _contient(dem, "météo", "meteo", "température", "temperature", "quel temps", "pluie", "prévisions", "previsions") and not _contient(dem, "carte", "gpu", "processeur", "cpu", "pc", "ordinateur", "vram") and not _contient(dem, ".exe", "exécutable", "executable", "logiciel", "application", "programme", "crée", "cree", "fabrique"):
         _g = _module("gemini_api")
-        if _g is not None and hasattr(_g, "_meteo_directe"):
-            _m_txt = _g._meteo_directe()
+        if _g is not None and hasattr(_g, "_meteo_directe_hautmont"):
+            _m_txt = _g._meteo_directe_hautmont()
             if _m_txt:
                 parler(_m_txt)
                 return
@@ -3794,6 +3986,98 @@ def traiter_commande(txt):
         parler("D'accord Virus, je dors. Dis Jarvis pour me réveiller.")
         threading.Thread(target=_mode_sommeil, name="mode-sommeil", daemon=True).start()
         return
+    # --- "cherche X sur YouTube" / "cherche une video de X" : ouvre la page de resultats YouTube (rien n'est lance) ---
+    if _contient(dem, "cherche", "recherche", "trouve", "trouves") and not _contient(
+            dem, "film", "musique", "chanson", "fichier", "dossier", "ordinateur", " pc", "télécharge", "telecharge", "ferme") \
+            and (_contient(dem, "youtube", "you tube") or re.search(r"\bvid[ée]os?\s+(de|des|du|sur|d')", dem)):
+        _q = re.sub(r"\b(jarvis|s'il te plaît|s'il te plait|stp|please)\b", " ", dem)
+        _q = re.sub(r"\bsur\s+you\s?tube\b|\bdans\s+you\s?tube\b|\byou\s?tube\b", " ", _q)
+        _q = re.sub(r"^\W*(?:peux-tu|peux tu|tu peux)?\s*(?:me\s+)?(?:cherche|recherche|trouve)\w*(?:-moi)?\s+", "", _q.strip())
+        _q = re.sub(r"^(?:moi\s+)?(?:une?|des|les?)?\s*vid[ée]os?\s*(?:de|des|du|sur|d')?\s*", "", _q)
+        _q = re.sub(r"\s+", " ", _q).strip(" .,!?:;")
+        if _q:
+            import urllib.parse as _up
+            os.startfile("https://www.youtube.com/results?search_query=" + _up.quote(_q))
+            parler("Voilà la recherche YouTube : %s." % _q)
+        else:
+            parler("Que dois-je chercher sur YouTube, Virus ?")
+        return
+
+    # --- surveillance des fenetres de mise a jour (activee seulement si tu le demandes) ---
+    _dm = _sans_accents(dem)
+    if re.search(r"mises? a jour", _dm) and re.search(r"surveill|previens|alerte", _dm):
+        _m_maj = _module("veille_maj")
+        if _m_maj is not None:
+            if re.search(r"\b(arrete|stop|desactive|coupe|plus de)\b", _dm):
+                _m_maj.arreter()
+                try:
+                    with open(_fichier_veille_maj(), "w", encoding="utf-8") as _f:
+                        _f.write("non")
+                except Exception:
+                    pass
+                parler("C'est arrêté, Virus. Je ne surveille plus les mises à jour.")
+            else:
+                try:
+                    with open(_fichier_veille_maj(), "w", encoding="utf-8") as _f:
+                        _f.write("oui")
+                except Exception:
+                    pass
+                _demarrer_veille_maj()
+                parler("C'est activé, Virus. Si une fenêtre de mise à jour apparaît, je te préviens et je te demande oui ou non.")
+            return
+    # --- video YouTube : cliquer sur le N-ieme lien, reculer / avancer, stop video ---
+    _cv = _module("controle_video")
+    if _cv is not None:
+        _dr = _sans_accents(dem)
+        if len(dem.split()) <= 6 and not _contient(dem, "musique", "chanson", "piste", "morceau", "volume", "playlist") and (
+                re.search(r"\bselection\b.{0,12}\bvideos?\b|\bvideos?\b.{0,12}\b(suivante?|precedente?)\b|\b(retour|retourne|reviens)\b.{0,15}\b(selection|resultats?|liste des videos)\b", _dr)
+                or (re.fullmatch(r"\W*(jarvis\W+)?(suivante?|precedente?)\W*", _dr) and (_fenetres_youtube() or _cv.actif()))):
+            threading.Thread(target=_cv.revenir_selection, args=(_outils_video(),), name="retour_selection", daemon=True).start()
+            return
+        _dsa = _sans_accents(dem)
+        if re.search(r"(retour|retourne|reviens|revenir|va|aller|vas)\w*\W+(\w+\W+){0,3}accueil", _sans_accents(dem)) and (_contient(dem, "youtube", "you tube") or _fenetres_youtube()):
+            os.startfile("https://www.youtube.com/")
+            parler("Voilà l'accueil de YouTube, Virus.")
+            return
+        if re.search(r"(enleve|cache|supprime|retire|efface|masque|ferme)\w*\W+(les\W+)?(chiffres|numeros?)", _dsa):
+            threading.Thread(target=_cv.cacher, args=(_outils_video(),), name="cache_numeros", daemon=True).start()
+            return
+        if re.search(r"numerot|(montre|affiche|mets|met|donne|ajoute)\w*\W+(moi\W+)?(les\W+|des\W+)?(chiffres|numeros?)", _dsa):
+            threading.Thread(target=_cv.afficher, args=(_outils_video(),), name="numeros_ecran", daemon=True).start()
+            return
+        if _cv.actif() and not _contient(dem, "musique", "volume", "son ", "film", "ferme"):
+            _num = _cv.numero(dem)
+            if _num:
+                threading.Thread(target=_cv.cliquer_numero, args=(_num, _outils_video()), name="clic_numero", daemon=True).start()
+                return
+        if (_contient(dem, "clique", "cliquer", "clic", "ouvre", "lance", "mets", "choisis", "sélectionne", "selectionne")
+                or len(dem.split()) <= 4) \
+                and _contient(dem, "lien", "vidéo", "video", "résultat", "resultat") \
+                and not _contient(dem, "playlist", "musique", "chanson", "film", "ferme", "droit"):
+            _n_ord = _cv.ordinal(dem)
+            if _n_ord:
+                threading.Thread(target=_cv.cliquer_video, args=(_n_ord, _outils_video()), name="clic_video", daemon=True).start()
+                return
+        if len(dem.split()) <= 5 and not _contient(dem, "son", "volume", "musique", "ferme") and re.search(r"\b(descends?|descendre|d[ée]file|d[ée]filer|page suivante|remonte|remonter|page pr[ée]c[ée]dente)\b", dem):
+            _sens = -1 if re.search(r"remonte|remonter|pr[ée]c[ée]dente", dem) else 1
+            threading.Thread(target=_cv.defiler, args=(_sens, _outils_video()), name="defile_video", daemon=True).start()
+            return
+        _saut = _cv.saut(dem)
+        if _saut:
+            threading.Thread(target=_cv.sauter, args=(_saut[0], _saut[1], _outils_video()), name="saut_video", daemon=True).start()
+            return
+    if _contient(dem, "vidéo", "video", "film") and _contient(dem, "stop", "stoppe", "arrête", "arrete") \
+            and not _contient(dem, "ferme", "fermer", "cherche", "trouve", "télécharge", "telecharge"):
+        _et = _etats_lecteurs()
+        if _et is not None and not _et:
+            parler("Aucune vidéo n'est en route, Virus.")
+        elif _et is not None and 4 not in _et:
+            parler("Elle est déjà en pause, Virus.")
+        else:
+            _touche_media(0xB3)
+            parler("Vidéo en pause, Virus.")
+        return
+
     # --- arreter la voix ---
     if _contient(dem, "stop", "arrête", "arrete", "tais-toi", "tais toi", "silence") and not _contient(
             dem, "musique", "playlist", "chanson", "lecteur", "film", "discord", "firefox", "chrome", "spotify"):
@@ -3931,6 +4215,31 @@ def traiter_commande(txt):
         parler(("En ce moment : " + ph) if ph else "Aucun lecteur n'est en route, Virus.")
         return
 
+    # --- film : cherche le film sur tous les sites (YouTube + sites de streaming enregistres), un onglet par site ---
+    if (_contient(dem, "où voir", "ou voir", "où regarder", "ou regarder") or (_contient(dem, "film") and _contient(
+            dem, "partout", "tous les sites", "tous mes sites", "tous tes sites"))):
+        _mp = re.search(r"\bfilms?\s+(?:de|du|des|d'|intitulé|qui s'appelle|:)?\s*(.+)$", dem, re.I) or re.search(r"\b(?:voir|regarder)\s+(.+)$", dem, re.I) \
+              or re.search(r"\b(?:cherche|trouve)(?:-moi)?\s+(.+)$", dem, re.I)
+        _t_p = re.sub(r"\b(?:partout|sur tous (?:les|mes) sites|sur tous tes sites|le film|un film|s'il te plaît|s'il te plait)\b", " ", (_mp.group(1) if _mp else ""), flags=re.I)
+        threading.Thread(target=_film_partout, args=(_t_p,), name="film_partout", daemon=True).start()
+        return
+
+    # --- film : ouvre la page YouTube du film (on le regarde, on ne le telecharge pas) ---
+    if _contient(dem, "film") and _contient(dem, "télécharge", "telecharge", "télécharger", "telecharger"):
+        parler("Je ne télécharge pas de films, Virus. Dis : cherche le film, suivi du titre, et je le cherche sur tous tes sites.")
+        return
+    if _contient(dem, "film") and _contient(dem, "cherche", "trouve", "mets", "met ", "lance", "ouvre", "regarde", "regarder", "montre", "voir", "passe") \
+            and not _contient(dem, "ferme", "fermer", "éteins", "eteins", "arrête", "arrete", "pause"):
+        _mf = re.search(r"\bfilms?\s+(?:de|du|des|d'|intitulé|qui s'appelle|qui s'intitule|:)?\s*(.+)$", dem, re.I)
+        _titre_film = (_mf.group(1) if _mf else "").strip(" .!?")
+        if _titre_film or not _contient(dem, "un film", "le film", "ce film"):
+            try:
+                threading.Thread(target=_film_partout, name="film_partout", daemon=True, args=(_titre_film,)).start()
+            except Exception:
+                log("Film : impossible de demarrer :", traceback.format_exc())
+                parler("Je n'arrive pas à chercher ce film, Virus.")
+            return
+
     # --- musique / lecteur multimedia ---
     if _contient(dem, "musique", "playlist", "chanson") and not _contient(
             dem, "suivant", "suivante", "prochaine", "précédent", "precedent", "précédente", "precedente",
@@ -3976,7 +4285,7 @@ def traiter_commande(txt):
         else:
             parler("Il n'y a pas de piste suivante dans cette lecture, Virus.")
         return
-    if _contient(dem, "précédent", "precedent", "précédente", "precedente", "revenir en arrière", "retour en arrière"):
+    if re.search(r"\b(?:piste|chanson|morceau|titre)\s+(?:pr[\u00e9e]c[\u00e9e]dent(?:e)?|d'avant)\b|\b(?:reviens|retourne)\s+en\s+arri[\u00e8e]re\b|\bretour\s+en\s+arri[\u00e8e]re\b", dem, re.I):
         if _piste_precedente():
             time.sleep(0.6)
             ph = _phrase_morceau()
@@ -4040,11 +4349,6 @@ def traiter_commande(txt):
         parler("Il est %d heures %d, Virus." % (now.hour, now.minute))
         return
 
-    # --- vider la corbeille (confirmation, definitif) ---
-    if "corbeille" in dem and re.search(r"\b(vide|vides|vider|videz|nettoie|nettoyer|supprime|efface|effacer)\b", dem):
-        _vider_corbeille()
-        return
-
     # --- supprimer un dossier / fichier du bureau (corbeille, avec confirmation) ---
     if (_contient(dem, "supprime", "supprimer", "efface", "effacer", "enlève", "enleve", "jette")
             or re.search(r"\bsu+p+r?i+m", dem)) and _contient(
@@ -4053,6 +4357,75 @@ def traiter_commande(txt):
         return
 
     # --- creer un dossier / fichier sur le bureau (direct, sans souris) ---
+    if _contient(dem, "image", "icône", "icone", "logo", "illustration", "dessin") and _contient(dem, "génère", "genere", "générer", "crée", "cree", "créer", "creer", "fais", "fait", "dessine", "dessiner"):
+        sujet = re.sub(r"^.*?(?:image|ic[ôo]ne|logo|illustration|dessin)\s*(?:de\s+|d'|du\s+|des\s+)?", "", dem, flags=re.I)
+        sujet = re.sub(r"\b(?:sur|dans|au|à|du)\s+(?:le\s+|mon\s+|ton\s+)?bureau\b", "", sujet, flags=re.I).strip(" .!?,")
+        if not sujet:
+            parler("Quelle image veux-tu que je génère, Virus ?")
+            return
+        parler("Je génère ton image, Virus, laisse-moi quelques secondes.")
+        def _run_gen_direct(s):
+            try:
+                out_path = os.path.join(_dossier_bureau(), f"image_jarvis_{int(time.time())}.png")
+                subprocess.run([r"{{AVATAR}}\venv\Scripts\python.exe", r"{{AVATAR}}\gen_image.py", s], timeout=60, creationflags=0x08000000)
+                src = os.path.join(_dossier_bureau(), "app_icon.png")
+                if os.path.exists(src):
+                    os.replace(src, out_path)
+                    parler("C'est fait, ton image est prête sur ton bureau, Virus.")
+                else:
+                    parler("La génération n'a pas abouti, Virus.")
+            except Exception:
+                parler("Il y a eu un souci pendant la création de l'image, Virus.")
+        threading.Thread(target=_run_gen_direct, args=(sujet,), daemon=True).start()
+        return
+    if _contient(dem, "désinstalle", "desinstalle", "désinstaller", "desinstaller", "supprime le logiciel", "supprimer le logiciel") and not _contient(dem, "dossier", "fichier", "image", "musique"):
+        app_nom = re.sub(r"^.*?(?:d[ée]sinstalle(?:r)?|supprime(?:r)?\s+le\s+logiciel)\s+(?:le\s+logiciel\s+|l'application\s+|le\s+|la\s+|l')?", "", dem, flags=re.I).strip(" .!?,")
+        if not app_nom:
+            parler("Quel logiciel veux-tu que je désinstalle, Virus ?")
+            return
+        parler(f"Je lance la désinstallation de {app_nom}, Virus.")
+        def _uninstall_worker(nom):
+            try:
+                res = subprocess.run(["winget", "uninstall", "--name", nom, "--accept-source-agreements", "--silent"], capture_output=True, text=True, timeout=180, creationflags=0x08000000)
+                if res.returncode == 0:
+                    parler(f"C'est fait, {nom} a été complètement désinstallé de ton PC, Virus.")
+                else:
+                    subprocess.Popen(["explorer.exe", "ms-settings:appsfeatures"], creationflags=0x08000000)
+                    parler(f"Je n'ai pas pu le retirer automatiquement, je t'ai ouvert la liste des applications Windows pour {nom}, Virus.")
+            except Exception:
+                parler(f"Il y a eu un souci pendant la désinstallation de {nom}, Virus.")
+        threading.Thread(target=_uninstall_worker, args=(app_nom,), daemon=True).start()
+        return
+    if _contient(dem, "télécharge", "telecharge", "télécharger", "telecharger", "installe", "installer") and not _contient(dem, "image", "musique", "playlist", "vidéo", "video", "film"):
+        app_nom = re.sub(r"^.*?(?:t[ée]l[ée]charge(?:r)?|installe(?:r)?)\s+(?:le\s+logiciel\s+|l'application\s+|le\s+|la\s+|l'|un\s+|une\s+)?", "", dem, flags=re.I).strip(" .!?,")
+        if not app_nom:
+            parler("Quel logiciel veux-tu que je télécharge, Virus ?")
+            return
+        _veut_installer = _contient(dem, "installe", "installer")
+        if not _veut_installer:
+            # Telechargement seul : cherche sur Internet, demande l'accord, verifie, range dans Bureau\\Téléchargement Jarvis
+            try:
+                threading.Thread(target=_module("telechargeur_jarvis").telecharger, name="telechargeur", daemon=True,
+                                 args=(app_nom, False, parler, _demander_oui_non, log, _dossier_bureau)).start()
+            except Exception as _e:
+                log("Telechargeur : impossible de demarrer :", _e)
+                parler("Je n'arrive pas à lancer le téléchargement, Virus.")
+            return
+        parler(f"Je m'occupe d'installer {app_nom}, Virus.")
+        def _install_worker(nom):
+            try:
+                # 1. Tentative officielle via winget
+                res = subprocess.run(["winget", "install", "--name", nom, "--accept-package-agreements", "--accept-source-agreements", "--silent"], capture_output=True, text=True, timeout=180, creationflags=0x08000000)
+                if res.returncode == 0:
+                    parler(f"C'est fait, {nom} a été installé officiellement sur ton PC, Virus.")
+                    return
+                # 2. Secours si absent de winget : recherche sur Internet, verification du site, telechargement apres accord
+                parler(f"{nom} n'est pas dans le catalogue Windows, je le cherche sur Internet, Virus.")
+                _module("telechargeur_jarvis").telecharger(nom, True, parler, _demander_oui_non, log, _dossier_bureau)
+            except Exception:
+                parler(f"Il y a eu un souci pendant la recherche de {nom}, Virus.")
+        threading.Thread(target=_install_worker, args=(app_nom,), daemon=True).start()
+        return
     if _contient(dem, "dossier", "répertoire", "repertoire", "fichier") and _creer_sur_bureau(dem):
         return
 
@@ -4112,7 +4485,7 @@ def traiter_commande(txt):
         return
 
     # --- etat du PC ---
-    if _contient(dem, "vram", "mémoire vidéo", "memoire video", "carte graphique", "température", "temperature") and not _contient(dem, "m?t?o", "meteo", "demain", "matin", "soir", "dehors", "france", "semaine"):
+    if _contient(dem, "vram", "mémoire vidéo", "memoire video", "carte graphique", "température", "temperature") and not _contient(dem, "m?t?o", "meteo", "demain", "matin", "soir", "dehors", "hautmont", "france", "semaine"):
         _action("evolution_pro", "verifier_vram_rtx4060", parler)
         return
     if _contient(dem, "diagnostic", "comment va mon pc", "état du pc", "etat du pc", "état de mon pc", "etat de mon pc",
@@ -4461,6 +4834,18 @@ def main():
     _nettoyer_dossier_avatar()
     threading.Thread(target=_noter_lanceur, name="note-lanceur", daemon=True).start()
     threading.Thread(target=_lancer_veilleur, name="veilleur", daemon=True).start()
+    try:
+        with open(_fichier_veille_maj(), encoding="utf-8") as _f:
+            if _f.read().strip() == "oui":
+                _demarrer_veille_maj()
+    except Exception:
+        pass
+    try:                                    # sauvegarde automatique vers D: (en arriere-plan, sans rien supprimer)
+        _sa = _module("sauvegarde_auto")
+        if _sa:
+            _sa.demarrer_en_fond(log)
+    except Exception:
+        log("Sauvegarde automatique : erreur", traceback.format_exc())
 
     threading.Thread(target=_surveiller_touche_stop, name="touche-stop", daemon=True).start()
     # La voix demarre AVANT le chargement du micro : ainsi on voit tout de suite si elle echoue.
@@ -4551,9 +4936,9 @@ def main():
                         pass
                 while True:
                     data, _ = stream.read(BLOC)
-                    if en_parole:
-                        etait_en_parole = True
-                        continue
+                    if en_parole and len(audio_buf) >= 14:
+                        # Coupe l'enregistrement au bout de ~0.9s pendant qu'il parle pour transcrire vite le mot "Stop"
+                        sil = max(sil, 99)
                     if etait_en_parole:
                         # Jarvis vient de finir de parler : on repart de zero pour ne pas ecouter sa propre voix
                         etait_en_parole = False
@@ -4614,7 +4999,18 @@ def main():
                                 segs, _ = moteur_stt.transcribe(np.concatenate(audio_buf), language="fr", beam_size=1,
                                                          condition_on_previous_text=False,
                                                          initial_prompt=NOM_IA + ", " + NOM_USER + ", mets de la musique, baisse le volume de Chrome, je veux discuter.")
-                                txt = " ".join(s.text for s in segs).strip()
+                                segs = list(segs)
+                                # on ne garde que ce que le logiciel a compris avec assez de certitude (sinon c'est du bruit)
+                                _sures = [s for s in segs if getattr(s, "no_speech_prob", 0.0) < 0.6 and getattr(s, "avg_logprob", 0.0) > -1.0]
+                                if len(_sures) < len(segs):
+                                    log("Entendu : doute, je n'interprete pas :", " ".join(s.text for s in segs).strip())
+                                txt = " ".join(s.text for s in _sures).strip()
+                                # mots anglais inventes par le micro (le logiciel ecoute en francais : "Yeah", "Okay"...) : on jette
+                                _ang = {"yeah","yes","yep","okay","ok","no","nope","thank","thanks","you","wait","sure","see","but","so","the","and","it","is","that","this","what","well","right","oh","uh","um","hmm","hey","hi","hello","bye","we","i","he","she","they","do","did","all","know","there","here","just","like","she","put","in","a","to","of","on","for","with","same","thing","talk","little","bit","there's","that's","it's","i'm","don't","can't"}
+                                _mt = re.findall(r"[a-z']+", txt.lower())
+                                if txt and _mt and len(_mt) == len(re.findall(r"[\w']+", txt.lower())) and sum(1 for m in _mt if m in _ang) * 2 >= len(_mt) and not re.search(r"jarvis|stop|pause|play", txt.lower()):
+                                    log("Entendu : mots anglais ignores (bruit du micro) :", txt)
+                                    txt = ""
                                 log("Transcription en %.1f s" % (time.time() - t_stt))
                                 _mots_t = re.findall(r"\w+", txt.lower())
                                 if re.search(r"(partager cette vid|abonner|sous-titr|merci d'avoir regard|abonnez)", txt.lower()):
@@ -4669,3 +5065,5 @@ if __name__ == "__main__":
     except Exception:
         log("ERREUR FATALE :", traceback.format_exc())
         raise
+
+

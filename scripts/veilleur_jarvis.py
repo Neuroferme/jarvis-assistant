@@ -199,9 +199,13 @@ def main():
                         from faster_whisper import WhisperModel
                         modele = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=2)
                     audio = np.concatenate(phrase).astype("float32")
-                    segs, _ = modele.transcribe(audio, language="fr", beam_size=1, vad_filter=False,
-                                                initial_prompt="%s, allume-toi. %s, réveille-toi." % (noms[0], noms[0]))
-                    texte = " ".join(s.text for s in segs).strip()
+                    # Plus d'indice "Jarvis, reveille-toi" : sans voix claire, la reconnaissance le recopiait et rallumait Jarvis a tort.
+                    # On ecarte aussi les passages sans voix (VAD) ou peu surs.
+                    segs, _ = modele.transcribe(audio, language="fr", beam_size=1, vad_filter=True,
+                                                vad_parameters={"min_silence_duration_ms": 300},
+                                                condition_on_previous_text=False, no_speech_threshold=0.5)
+                    texte = " ".join(s.text for s in segs
+                                     if getattr(s, "no_speech_prob", 0.0) < 0.6 and getattr(s, "avg_logprob", 0.0) > -1.2).strip()
                     if texte:
                         log("Entendu :", texte)
                     if est_une_demande_de_reveil(texte, noms):

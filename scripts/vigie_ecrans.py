@@ -29,7 +29,6 @@ def _exe_de_fenetre(hwnd):
         pass
     return ""
 
-
 def _tous_les_titres_windows():
     titres = []
     def _cb(hwnd, _):

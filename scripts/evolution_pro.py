@@ -48,7 +48,7 @@ def indexer_fichiers_pc():
         if not os.path.isdir(r):
             continue
         for root, dirs, files in os.walk(r):
-            dirs[:] = [d for d in dirs if not d.startswith((".", "\\$", "__pycache__"))]
+            dirs[:] = [d for d in dirs if not d.startswith((".", "\$", "__pycache__"))]
             for fn in files:
                 if fn.lower().endswith(exts):
                     fp = os.path.join(root, fn)

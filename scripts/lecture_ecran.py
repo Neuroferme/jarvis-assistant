@@ -109,6 +109,11 @@ def texte_uia(h, delai=25):
     try:
         sortie = subprocess.check_output(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", _PS_UIA % (int(h), MAX_CARACTERES)],
                                          creationflags=0x08000000, timeout=delai, stderr=subprocess.DEVNULL).decode("utf-8", errors="ignore")
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lecture_debug.json"), "w", encoding="utf-8") as f:
+                f.write(sortie[:200000])
+        except Exception:
+            pass
         web = _exe_de_fenetre(h).replace(".exe", "") in _NAVIGATEURS
         return assembler(json.loads(sortie.strip() or "[]"), web)
     except Exception:

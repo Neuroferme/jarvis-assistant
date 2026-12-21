@@ -7,7 +7,7 @@ def dossier_bureau():
     return os.path.expanduser("~")
 
 def dossier_creations():
-    """Dossier 'Jarvis creation' du bureau (celui qui existe deja, sinon on le cree), cree sinon."""
+    """Dossier 'Jarvis creation' du bureau (celui de Virus s'il existe deja), cree sinon."""
     b = dossier_bureau()
     try:
         for n in os.listdir(b):
@@ -105,9 +105,9 @@ def _ville_par_defaut():
         import json as _j
         f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reglages_assistant.json")
         v = _j.load(open(f, encoding="utf-8")).get("ville")
-        return (v or "Paris").split(",")[0].strip() or "Paris"
+        return (v or "Hautmont").split(",")[0].strip() or "Hautmont"
     except Exception:
-        return "Paris"
+        return "Hautmont"
 
 
 def _modeles_a_essayer():
@@ -139,18 +139,6 @@ def _modeles_a_essayer():
             vus.add(m)
             res.append(m)
     return res[:4]
-
-
-def _assurer_pyinstaller(parler):
-    """PyInstaller fabrique le .exe. S'il manque sur ce PC, on l'installe une fois."""
-    try:
-        r = subprocess.run([sys.executable, "-m", "PyInstaller", "--version"], capture_output=True, timeout=60, creationflags=0x08000000)
-        if r.returncode == 0:
-            return
-    except Exception:
-        pass
-    parler("J'installe l'outil qui fabrique les exécutables, ça prend une minute.")
-    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pyinstaller"], check=True, timeout=600, creationflags=0x08000000)
 
 
 def _tester_python(code):
@@ -254,7 +242,6 @@ def creer_fichier_bureau(demande, parler):
             with open(py_path, "w", encoding="utf-8") as f:
                 f.write(code)
             exe_base = os.path.splitext(nom)[0]
-            _assurer_pyinstaller(parler)
             subprocess.run([
                 sys.executable, "-m", "PyInstaller", "--onefile", "--noconsole",
                 "--distpath", bureau, "--workpath", os.path.join(tmp, "build"),

@@ -30,22 +30,10 @@ def _lire_logs_recents(n=10):
     except Exception:
         return ""
 
-def _ville():
-    """Ville choisie dans reglages_assistant.json : "ville": {"nom": "Lille", "lat": 50.63, "lon": 3.06}. Sinon None."""
-    try:
-        with open(r"{{INSTALL}}\reglages_assistant.json", encoding="utf-8") as f:
-            v = json.load(f).get("ville") or {}
-        return str(v["nom"]).strip(), float(v["lat"]), float(v["lon"])
-    except Exception:
-        return None
-
-def _meteo_directe():
-    _v = _ville()
-    if not _v:
-        return ""
+def _meteo_directe_hautmont():
     try:
         dom = "api." + "open-" + "meteo" + ".com"
-        u = f"https://{dom}/v1/forecast?latitude={_v[1]}&longitude={_v[2]}&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Europe%2FParis&forecast_days=2"
+        u = f"https://{dom}/v1/forecast?latitude=50.248&longitude=3.924&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Europe%2FParis&forecast_days=2"
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(u, timeout=6) as r:
             d = json.loads(r.read().decode("utf-8"))
@@ -57,7 +45,7 @@ def _meteo_directe():
         t_now = str(round(float(cur.get("temperature_2m", 0)), 1)).replace(".", ",")
         v_now = int(round(float(cur.get("wind_speed_10m", 0))))
         noms_heures = {"T07:00": "7 heures", "T09:00": "9 heures", "T12:00": "midi", "T15:00": "15 heures"}
-        extraits = [f"Actuellement à {_v[0]}, il fait {t_now} degrés avec un vent à {v_now} kilomètres heure."]
+        extraits = [f"Actuellement à Hautmont, il fait {t_now} degrés avec un vent à {v_now} kilomètres heure."]
         for idx, ts in enumerate(times[24:], start=24):
             for suffixe, libelle in noms_heures.items():
                 if ts.endswith(suffixe):
@@ -70,7 +58,7 @@ def _meteo_directe():
 
 def _recherche_web_ddgs(requete, log_fn=None):
     if re.search(r"\b(météo|meteo|température|temperature|temps qu'il fait|pluie|prévisions|previsions|quel temps)\b", requete, re.I):
-        m_txt = _meteo_directe()
+        m_txt = _meteo_directe_hautmont()
         if m_txt:
             return m_txt
     try:
@@ -83,10 +71,9 @@ def _recherche_web_ddgs(requete, log_fn=None):
                 log_fn("DDGS indisponible :", str(e))
             return ""
     try:
-        q_web = requete
-        _v = _ville()
-        if _v and re.search(r"\b(m[ée]t[ée]o|temp[ée]rature|temps qu'il fait|pluie|pr[ée]visions)\b", q_web, re.I) and _v[0].lower() not in q_web.lower():
-            q_web += " " + _v[0] + " France"
+        q_web = re.sub(r"\bhaumont\b", "Hautmont", requete, flags=re.I)
+        if re.search(r"\b(m[ée]t[ée]o|temp[ée]rature|temps qu'il fait|pluie|pr[ée]visions)\b", q_web, re.I) and not re.search(r"\bhautmont\b", q_web, re.I):
+            q_web += " Hautmont France"
         with DDGS() as ddgs:
             res = list(ddgs.text(q_web, region="fr-fr", max_results=5))
         return "\n".join(f"- {r.get('title','')} : {r.get('body','')}" for r in res if r.get("title") or r.get("body"))
@@ -176,7 +163,7 @@ def demander_gemini_direct(question, parler_fn, nettoyer_fn=None, log_fn=None, a
         web = _recherche_web_ddgs(q, log_fn=log_fn)
         if log_fn:
             log_fn("Recherche web DDGS :", "OK" if web else "vide")
-        sys_txt = "Tu es l'IA de renfort d'un assistant vocal français. Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Utilise en priorité les résultats Internet ci-dessous."
+        sys_txt = "Tu es l'IA de renfort de Jarvis pour Virus (Hautmont, France). Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Utilise en priorité les résultats Internet ci-dessous."
         extra = ("\n\nRésultats Internet en direct :\n" + web) if web else ""
         if re.search(r"\b(bug|erreur|plante|marche pas|coince|lent|log|micro|avatar)\b", q, re.I):
             logs = _lire_logs_recents(10)

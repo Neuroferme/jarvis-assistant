@@ -39,6 +39,10 @@ PRET_ID = os.path.join(DOSSIER_AVATAR, "pret_a_jouer.txt")
 LECTURE_FILE = os.path.join(DOSSIER_AVATAR, "lecture_en_cours.txt")
 AVATAR_ETAT = os.path.join(DOSSIER_AVATAR, "avatar_etat.txt")
 LOG_FILE = os.path.join(DOSSIER_AVATAR, "avatar_log.txt")
+# Fichier "masquer_avatar.txt" : tant qu'il existe (et a moins de 30 min), l'avatar disparait
+# (utile quand Claude prend la main sur le PC). On le supprime -> l'avatar revient.
+MASQUE_FILE = os.path.join(DOSSIER_AVATAR, "masquer_avatar.txt")
+MASQUE_MAX_S = 1800
 ETAT_FILE = r"{{INSTALL}}\etat_jarvis.txt"
 FPS = 25
 LARGEUR, HAUTEUR = 240, 300
@@ -258,6 +262,8 @@ class FenetreAvatarOnde:
 
         self._hwnd = None
         self._cache = False      # True = cachee parce que la souris est proche
+        self._masque_pc = False  # True = cachee parce que masquer_avatar.txt existe
+        self._t_masque = 0.0
         self._t_devant = 0.0
         self.root.after(400, self._preparer_fenetre)
         self.root.after(500, self._surveiller_souris)
@@ -320,6 +326,26 @@ class FenetreAvatarOnde:
         try:
             h = self._hwnd
             if h:
+                now0 = time.time()
+                if now0 - self._t_masque > 0.3:              # on regarde le fichier 3 fois par seconde
+                    self._t_masque = now0
+                    try:
+                        veut = os.path.exists(MASQUE_FILE) and (now0 - os.path.getmtime(MASQUE_FILE)) < MASQUE_MAX_S
+                    except Exception:
+                        veut = False
+                    if veut and not self._masque_pc:
+                        _u32.ShowWindow(h, 0)
+                        self._masque_pc = True
+                        log("Avatar : masque (masquer_avatar.txt).")
+                    elif not veut and self._masque_pc:
+                        self._masque_pc = False
+                        self._cache = False
+                        _u32.ShowWindow(h, 4)
+                        self._poser_devant()
+                        log("Avatar : de retour.")
+                if self._masque_pc:
+                    self.root.after(100, self._surveiller_souris)
+                    return
                 pt = wintypes.POINT()
                 _u32.GetCursorPos(ctypes.byref(pt))
                 r = wintypes.RECT()
