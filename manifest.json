@@ -22,11 +22,11 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "83b7e22370b2b88d4998505825cebce3c2c51183d4ef63fa1634a9f86b79ebfc",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "669ba651b25ec24b0c096290a221296336d0822ee684a59c9b8a1f3aea5b0d22",
+  "scripts/discussion_fluide.py": "19b141f04d65159a3118c0d92a41948219cd67e995e59497d5f94b1383899708",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
   "scripts/gemini_api.py": "94308874503149d42f83dabdb2881183349eac5085c8b63d2e2b0ec1a7710942",
-  "scripts/gemini_cle.py": "149d0d90fffac667db5df78d0d12f9a1efa3866ceaf1bb214fea1dedc7771d2a",
+  "scripts/gemini_cle.py": "15d0f2a6f055aa52670ca2f0703d8407836e57c547f304b4ce412d7c99cb1a64",
   "scripts/gemini_fenetre.py": "b1ee3dc8107d1f420b02737ccb557ad4d9c30b0013c69cd7e5a38b6a7828ff43",
   "scripts/gen_image_web.py": "762ed3eecc4ab7b24dd78ecfbd195a412b85dec616901288d6ae99aceaa0f8c2",
   "scripts/gerer_ia.py": "fbed616152dcc377b6b341eb4827b4cf670e729e9c839e9f0cfadd182a5b682a",
@@ -66,5 +66,5 @@
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-1403"
+ "version": "2026.12.21-1410"
 }

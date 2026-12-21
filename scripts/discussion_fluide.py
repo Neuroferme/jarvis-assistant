@@ -1335,6 +1335,48 @@ def _repli_gemini(dem):
         return False
 
 
+def _gemini_long(dem):
+    """Demande longue (resume, explique, N lignes...) : si une cle Gemini existe, Gemini repond en entier dans la fenetre de chat, la voix dit juste que c'est ecrit. True si pris en charge."""
+    try:
+        if DOSSIER_SCRIPTS not in sys.path:
+            sys.path.insert(0, DOSSIER_SCRIPTS)
+        import gemini_cle
+        cle = gemini_cle.lire_cle()
+        if not cle:
+            return False
+    except Exception:
+        return False
+
+    def _travail():
+        try:
+            parler(f"Je te prépare ça, {NOM_USER}.")
+            consigne = (f"Tu es {NOM_IA}, l'assistant de {NOM_USER}. Tu le tutoies. Réponds en français avec un texte clair, complet et bien construit, "
+                        "en respectant exactement la longueur demandée. Pas de mise en forme : pas de titres, pas d'étoiles, pas de listes à puces. Des phrases normales et des paragraphes courts.")
+            texte = gemini_cle.discuter(dem, consigne, cle, max_tokens=4096, delai=90)
+            log("Gemini a rédigé une réponse longue :", len(texte), "caractères")
+            _chat = os.path.join(os.path.dirname(DOSSIER_SCRIPTS), "chat_sortant.jsonl")
+            if os.path.isfile(_chat):
+                import json as _js
+                with open(_chat, "a", encoding="utf-8") as _f:
+                    _f.write(_js.dumps({"t": time.time(), "texte": texte.strip()}, ensure_ascii=False) + "\n")
+                parler(f"Voilà, c'est écrit dans la fenêtre du chat, {NOM_USER}. Si elle est fermée, dis : ouvre le chat.")
+            else:
+                parler(texte, debut=True)
+            _historique_ajouter_jarvis("assistant", "(texte long écrit dans le chat)")
+        except gemini_cle.QuotaAtteint:
+            parler(f"Je n'ai plus de réponses gratuites pour le moment, {NOM_USER}. Réessaie plus tard.")
+        except Exception as e:
+            log("Gemini réponse longue : échec :", e)
+            parler(f"Je n'arrive pas à joindre Gemini pour l'instant, {NOM_USER}.")
+
+    threading.Thread(target=_travail, name="gemini-long", daemon=True).start()
+    return True
+
+
+_RE_LONG_GEMINI = re.compile(r"\b(r[ée]sum[ée]\w*|explique\w*|expliquer|d[ée]taill\w*|en d[ée]tail|r[ée]dige\w*|raconte\w*|dissertation)\b|\b\d+\s*(lignes?|mots|phrases|paragraphes?)\b", re.I)
+_RE_PAS_LONG = re.compile(r"\b([ée]cran|fen[êe]tre|fichier|dossier|document|page|mail|vid[ée]o|youtube|musique|bureau|ordinateur|windows|programme|logiciel|application|erreur|probl[èe]me|bug|derni[èe]res?\s+minutes?)\b", re.I)
+
+
 def _discussion_libre(dem):
     """Discussion libre avec LM Studio : la reponse arrive en flux et Jarvis parle des la premiere phrase."""
     if lm_changement:
@@ -3979,6 +4021,9 @@ def traiter_commande(txt):
 
 
     # --- renfort API Gemini direct (2-4 s, sans Chrome) ---
+    if _RE_LONG_GEMINI.search(dem) and not _RE_PAS_LONG.search(dem) and not re.match(r"^(ouvre|lance|ferme|cr[ée]e|supprime|[ée]cris)\b", dem, re.I):
+        if _gemini_long(dem):
+            return
     _m_gem = _m_dismoi_jarvis or re.match(
         r"^(?:demande [?a] gemini|demande gemini|question [?a] gemini|pose une question [?a] gemini|appelle gemini|mode cerveau|r[?e]fl[?e]chis(?: bien)?|(?:donne[- ]moi|fais[- ]moi|[?e]cris[- ]moi|cr[?e]e[- ]moi|lance)?\s*(?:une\s+)?commande\s+powershell)\b[:,]?\s*(.*)$",
         dem,

@@ -132,7 +132,7 @@ def modele(cle):
     return _modele_cache[cle]
 
 
-def discuter(question, consigne, cle=None):
+def discuter(question, consigne, cle=None, max_tokens=400, delai=45):
     """Retourne le texte de la reponse. Leve QuotaAtteint si la limite gratuite est atteinte, OSError sinon."""
     cle = cle or lire_cle()
     if not cle:
@@ -141,8 +141,8 @@ def discuter(question, consigne, cle=None):
     if not m:
         raise OSError("aucun modele")
     corps = {"contents": [{"role": "user", "parts": [{"text": consigne + "\n\nQuestion : " + question}]}],
-             "generationConfig": {"temperature": 0.7, "maxOutputTokens": 400}}
-    s, j = _appel("POST", "/v1beta/models/%s:generateContent" % m, cle, corps, delai=45)
+             "generationConfig": {"temperature": 0.7, "maxOutputTokens": int(max_tokens)}}
+    s, j = _appel("POST", "/v1beta/models/%s:generateContent" % m, cle, corps, delai=delai)
     if s == 429:
         raise QuotaAtteint()
     if s != 200:
