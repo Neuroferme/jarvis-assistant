@@ -324,6 +324,79 @@ def creer_raccourci():
     return ok
 
 
+def dossier_demarrage():
+    """Dossier Demarrage de Windows de la personne (ce qui s'y trouve se lance a l'ouverture de la session)."""
+    d = os.environ.get("JARVIS_DEMARRAGE")
+    if d:
+        return d
+    base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
+    return os.path.join(base, "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
+
+
+def demarrage_auto():
+    """Fait lancer l'assistant a l'ouverture de Windows : un raccourci vers son lanceur dans le dossier Demarrage.
+    Une seule fois : si un raccourci ou un lanceur de l'assistant y est deja, ne touche a rien. Ne plante jamais."""
+    try:
+        if os.name != "nt" and not os.environ.get("JARVIS_DEMARRAGE"):
+            return False
+        lanceurs = sorted(n for n in os.listdir(INSTALL) if n.lower().startswith("lancer_") and n.lower().endswith(".bat"))
+        if not lanceurs:
+            return False
+        reg = lire_json(os.path.join(INSTALL, "reglages_assistant.json"), {})
+        nom = re.sub(r'[<>:"/\\|?*]', "", str(reg.get("nom_assistant") or "Assistant")).strip() or "Assistant"
+        dossier = dossier_demarrage()
+        os.makedirs(dossier, exist_ok=True)
+        mots = {nom.lower(), "jarvis", "assistant"} | {os.path.splitext(n)[0].lower() for n in lanceurs}
+        for existant in os.listdir(dossier):
+            bas = existant.lower()
+            if any(m in bas for m in mots):
+                return False
+        lien = os.path.join(dossier, nom + ".lnk")
+        ico = os.path.join(INSTALL, "assistant.ico")
+        env = dict(os.environ, J_LNK=lien, J_CIBLE=os.path.join(INSTALL, lanceurs[0]), J_DOSSIER=INSTALL,
+                   J_ICO=(ico + ",0") if os.path.isfile(ico) else "")
+        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:J_LNK);"
+              "$s.TargetPath=$env:J_CIBLE;$s.WorkingDirectory=$env:J_DOSSIER;$s.WindowStyle=7;"
+              "if($env:J_ICO){$s.IconLocation=$env:J_ICO};$s.Save()")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, timeout=30)
+        ok = r.returncode == 0 and os.path.exists(lien)
+        log("Demarrage automatique :", lien if ok else "echec " + (r.stderr or "")[:200])
+        return ok
+    except Exception as e:
+        log("Demarrage automatique impossible :", repr(e)[:150])
+        return False
+
+
+def raccourci_chat():
+    """Raccourci sur le bureau « Ecrire a <nom> » : ouvre la fenetre pour ecrire a l'assistant. Une seule fois."""
+    try:
+        if os.name != "nt":
+            return False
+        chat = os.path.join(INSTALL, "scripts", "vip", "vip_chat.py")
+        if not os.path.isfile(chat):
+            return False
+        reg = lire_json(os.path.join(INSTALL, "reglages_assistant.json"), {})
+        nom = re.sub(r'[<>:"/\\|?*]', "", str(reg.get("nom_assistant") or "Assistant")).strip() or "Assistant"
+        lien = os.path.join(_bureau(), "Ecrire a " + nom + ".lnk")
+        if os.path.exists(lien):
+            return False
+        py = sys.executable or "python"
+        pw = os.path.join(os.path.dirname(py), "pythonw.exe")
+        ico = os.path.join(INSTALL, "assistant.ico")
+        env = dict(os.environ, J_LNK=lien, J_CIBLE=pw if os.path.isfile(pw) else py, J_ARGS='"%s"' % chat, J_DOSSIER=INSTALL,
+                   J_ICO=(ico + ",0") if os.path.isfile(ico) else "")
+        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:J_LNK);"
+              "$s.TargetPath=$env:J_CIBLE;$s.Arguments=$env:J_ARGS;$s.WorkingDirectory=$env:J_DOSSIER;"
+              "if($env:J_ICO){$s.IconLocation=$env:J_ICO};$s.Save()")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, timeout=30)
+        ok = r.returncode == 0 and os.path.exists(lien)
+        log("Raccourci chat :", lien if ok else "echec " + (r.stderr or "")[:200])
+        return ok
+    except Exception as e:
+        log("Raccourci chat impossible :", repr(e)[:150])
+        return False
+
+
 def _python_console():
     exe = sys.executable
     if os.path.basename(exe).lower() == "pythonw.exe":
@@ -429,14 +502,21 @@ if __name__ == "__main__":
             b = brancher_lanceurs()
             demander_ville()
             creer_raccourci()
+            demarrage_auto()
+            raccourci_chat()
             modules_pour_le_lanceur()
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
         elif "--modules" in args:
             installer_modules(verifier="--verifier" in args)
         elif "--raccourci" in args:
             creer_raccourci()
+        elif "--demarrage" in args:
+            demarrage_auto()
         else:
             principal(verifier="--verifier" in args, silencieux="--silencieux" in args)
+            if "--verifier" not in args:
+                demarrage_auto()
+                raccourci_chat()
             if "--sans-modules" not in args:
                 installer_modules(verifier="--verifier" in args)
     except Exception as e:
