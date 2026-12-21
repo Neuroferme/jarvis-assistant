@@ -21,6 +21,17 @@ def _lire_cle_api():
                     return os.environ["GEMINI_API_KEY"]
         except Exception:
             pass
+    try:
+        import sys as _s
+        _d = os.path.dirname(os.path.abspath(__file__))
+        if _d not in _s.path:
+            _s.path.insert(0, _d)
+        import gemini_cle as _gc
+        cle = (_gc.lire_cle() or "").strip()
+        if cle:
+            return cle
+    except Exception:
+        pass
     return ""
 
 def _lire_logs_recents(n=10):
@@ -146,7 +157,7 @@ def demander_gemini_direct(question, parler_fn, nettoyer_fn=None, log_fn=None, a
     _DERNIER_APPEL = time.time()
     cle = _lire_cle_api()
     if not cle:
-        parler_fn("Ma clé Gemini n'est pas configurée dans Windows, Virus.", debut=True)
+        parler_fn("Ma clé Gemini n'est pas encore enregistrée, Virus. Dis : mets ma clé Gemini.", debut=True)
         return
     q = (question or "").strip(" ,.!?;:")
     if not q:
