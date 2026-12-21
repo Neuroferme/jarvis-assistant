@@ -10,7 +10,7 @@
   "Test_Mistral_Jarvis.bat": "7cb64030b774ac1665afb9108654a22a311a7bc791a82e9e0a475a6b6787f69a",
   "avatar/serveur_avatar_onde.py": "e9a3c559deb5b8ee4e0f66ce2da7e116527a5d0f2fe76d5fe026b75acefefba9",
   "modules.json": "ff68bd11a387fb3221baf41189adcd7f1d75e97fe2dd08741aa853b4c2c45402",
-  "scripts/agent_bureau.py": "a3176bf7025cbb3e91d3da5877c63dfcb4eef25042cc779b49d2d6fcecfc5774",
+  "scripts/agent_bureau.py": "772173ac6871dae5e8101c8c6e80b709de2a7689ef58e0f9d4502a49a178b5f9",
   "scripts/alerte_telechargement.py": "17c9b7cc663b540fb9e58ea74eeb72439304b335f4ff8f5ac782c93049f9895d",
   "scripts/base_erreurs.py": "74bcdd4851e972e2170609fa1d1bcea8c5a96172b72d54d03ef1de2d7487cf80",
   "scripts/bouger_fenetre.ps1": "e881c34451db214a6311f9fcc0255017a911c2eb4033f6efd76e6dc6ffea45fd",
@@ -22,7 +22,7 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "83b7e22370b2b88d4998505825cebce3c2c51183d4ef63fa1634a9f86b79ebfc",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "a2747a261034dc96c5bfbf7a26160719421e52ad3952e543b69c5cb4d22cf6f2",
+  "scripts/discussion_fluide.py": "ec8a22fe8e152dc06273532b3573ca785157f9f22d9a9769d7c8643ce34bcb94",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
   "scripts/gemini_api.py": "94308874503149d42f83dabdb2881183349eac5085c8b63d2e2b0ec1a7710942",
@@ -39,7 +39,7 @@
   "scripts/lancer_jarvis.vbs": "5bf3275ec5e9870b355515096d7d8c439e85f1726213711a07f58c6a952891b6",
   "scripts/lecture_ecran.py": "c1c4dd45a71fc40bb761e7591fb14ae097e8f69903f4b7e79cb3a17dc02ac9c7",
   "scripts/media_control.py": "49229a1fbb3867472be87079c3f65bc852052a747466adafbd05fed559ff2865",
-  "scripts/memoire_evolutive.py": "977bf3fee27cc1fc305127bd75e91ee46bad53fb35e84b49db3419e68720af9e",
+  "scripts/memoire_evolutive.py": "5a8b004b59b09482621035d176a19f628c2dc522e429261721b0329faf1ac859",
   "scripts/minuteur_jarvis.py": "2839dcbc37f4e7bf572c63c2e185d155f6c1062dfa2c1f8fa137b27cc4a838e4",
   "scripts/mise_a_jour.py": "67deb73a4d46f05bcd38f43d2709c7d4b7be1b72d8db41885aebe60bbe5be66d",
   "scripts/modes_avances.py": "42c01ff0f31eea1b0f0164614678349f4553449c98d43148700bb429542ffce2",
@@ -66,5 +66,5 @@
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.21-1455"
+ "version": "2026.12.21-1518"
 }

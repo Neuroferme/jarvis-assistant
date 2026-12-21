@@ -4739,7 +4739,7 @@ def traiter_commande(txt):
             except Exception:
                 parler("Je n'ai pas réussi cette action, Virus.")
         return
-    if _contient(dem, "regarde", "vois", "écran", "ecran", "fenêtre", "fenetre") and not _contient(dem, "ferme", "ouvre", "fais"):
+    if _contient(dem, "regarde", "vois", "écran", "ecran", "fenêtre", "fenetre") and not _contient(dem, "ferme", "ouvre", "fais", "j'ai", "j ai", "n'ai", "n ai", "que deux", "que 2"):
         if "écran" in dem or "ecran" in dem:
             if _contient(dem, "gauche", "droite") and _contient(dem, "envoie", "déplace", "deplace", "mets", "met "):
                 _action("super_jarvis", "gerer_5_ecrans", dem, parler)

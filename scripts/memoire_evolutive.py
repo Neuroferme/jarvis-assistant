@@ -19,7 +19,38 @@ MEMOIRE_DEFAUT = {
     "episodique": []
 }
 
+def _nom_utilisateur():
+    """Le prénom de la personne, d'après reglages_assistant.json (à côté du journal). Sans fichier : Virus."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(MEM_PATH)), "reglages_assistant.json"), encoding="utf-8") as f:
+            n = str(json.load(f).get("nom_utilisateur", "")).strip()
+        if n:
+            return n
+    except Exception:
+        pass
+    return "Virus"
+
+
+def _assainir(data):
+    """Sur le PC de quelqu'un d'autre que Virus : on retire ses souvenirs de départ qui ne sont pas les siens (5 écrans, voix...) et on met son prénom."""
+    nom = _nom_utilisateur()
+    if nom == "Virus":
+        return data
+    try:
+        data["personnelle"] = [f.replace("Virus", nom) for f in data.get("personnelle", [])
+                               if not re.search(r"5 moniteurs|multi-[ée]crans|HenriNeural", str(f), re.I)]
+        data["technique"] = [str(f).replace("Virus", nom) for f in data.get("technique", [])
+                             if not re.search(r"71%|seuil vocal|30 cm", str(f), re.I)]
+    except Exception:
+        pass
+    return data
+
+
 def charger_mem():
+    return _assainir(_charger_mem_brut())
+
+
+def _charger_mem_brut():
     if not os.path.isfile(MEM_PATH):
         sauver_mem(MEMOIRE_DEFAUT)
         return json.loads(json.dumps(MEMOIRE_DEFAUT))
@@ -88,13 +119,14 @@ def rechercher_contexte_pertinent(requete="", limite=5):
     """Ne renvoie QUE les souvenirs pertinents pour la requête actuelle (évite de saturer le LLM)."""
     data = charger_mem()
     if not requete:
-        return "L'utilisateur s'appelle Virus (5 écrans, Windows 11)."
+        _n = _nom_utilisateur()
+        return "L'utilisateur s'appelle Virus (5 écrans, Windows 11)." if _n == "Virus" else "L'utilisateur s'appelle " + _n + "."
 
     mots = set(re.findall(r"[a-zA-Zéèêàùç0-9_]{3,}", requete.lower()))
     candidats = []
 
     # Toujours inclure l'identité de base
-    candidats.append((10, "L'utilisateur s'appelle Virus."))
+    candidats.append((10, "L'utilisateur s'appelle " + _nom_utilisateur() + "."))
 
     for f in data.get("personnelle", []):
         score = sum(2 for m in mots if m in f.lower())

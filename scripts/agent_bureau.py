@@ -78,6 +78,13 @@ def cliquer_visuel(cible, parler_fn):
     return False
 
 def decrire_ecran(question, parler_fn):
+    try:
+        _decrire_ecran_brut(question, parler_fn)
+    except Exception:
+        parler_fn("Je n'arrive pas à regarder l'écran avec ce modèle.")
+
+
+def _decrire_ecran_brut(question, parler_fn):
         b64, _, _, _ = capture_grille()
         r = requests.post(LM_URL, json={
         "model": MODEL,
