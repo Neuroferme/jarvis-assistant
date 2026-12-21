@@ -1311,6 +1311,20 @@ def _tutoyer_jarvis(texte):
 
 
 
+_RE_REFUS_LM = re.compile(r"^\s*je ne (sais pas|comprends pas la question)\b", re.I)
+
+
+def _gemini_dispo():
+    """Vrai si une cle Gemini est rangee sur ce PC."""
+    try:
+        if DOSSIER_SCRIPTS not in sys.path:
+            sys.path.insert(0, DOSSIER_SCRIPTS)
+        import gemini_cle
+        return bool(gemini_cle.lire_cle())
+    except Exception:
+        return False
+
+
 def _repli_gemini(dem):
     """LM Studio absent : si une cle Gemini est rangee sur ce PC, Gemini repond a la place. True si une reponse a ete dite."""
     try:
@@ -1322,7 +1336,14 @@ def _repli_gemini(dem):
             return False
         consigne = f"Tu es {NOM_IA}, l'assistant vocal de {NOM_USER}. Tu le tutoies. Réponds en français, en une à trois phrases courtes, sans liste ni mise en forme."
         try:
-            texte = gemini_cle.discuter(dem, consigne, cle)
+            _ctx = ""
+            try:
+                _h = [x for x in _historique_contexte_jarvis()][-7:-1]
+                _ctx = "".join(("- " + str(x.get("role")) + " : " + str(x.get("content"))[:300] + "\n") for x in _h)
+            except Exception:
+                _ctx = ""
+            _q = (("Conversation récente :\n" + _ctx + "\nDernière demande : ") if _ctx else "") + dem
+            texte = gemini_cle.discuter(_q, consigne, cle)
         except gemini_cle.QuotaAtteint:
             parler(f"Je n'ai plus de réponses gratuites pour le moment, {NOM_USER}. Réessaie plus tard.")
             return True
@@ -1416,6 +1437,7 @@ def _discussion_libre(dem):
     # on laisse la presentation seulement si Virus la demande (qui es-tu, comment tu t'appelles...)
     _filtre_pres = not re.search(r"qui es.tu|tu es qui|pr[ée]sente|t'appelles|ton nom|c'est quoi ton", dem, re.I)
     tampon = ""
+    refus_lm = ""
     _historique_ajouter_jarvis("user", dem)
     _historique_reponse = []
     _historique_flux_termine = False
@@ -1486,11 +1508,21 @@ def _discussion_libre(dem):
                     tampon = ""
                     ep = -1            # on arrete la lecture de cette reponse
                     break
+                if phrase and not parle_deja and _RE_REFUS_LM.match(phrase) and _gemini_dispo():
+                    refus_lm, tampon, ep = phrase, "", -1     # le petit modele ne sait pas : Gemini va répondre
+                    break
                 if phrase:
                     parler(phrase, debut=not parle_deja)
                     _historique_reponse.append(phrase)
                     parle_deja = True
         reste = _tutoyer_jarvis(_nettoyer_texte(re.sub(r"<think>.*?(?:</think>|$)", "", tampon, flags=re.S))) if ep == _epoque else ""
+        if reste and not parle_deja and not refus_lm and _RE_REFUS_LM.match(reste) and _gemini_dispo():
+            refus_lm, reste = reste, ""
+        if refus_lm:
+            log("LM Studio ne sait pas : on demande à Gemini.")
+            if not _repli_gemini(dem):
+                parler(refus_lm, debut=True)
+            return
         if reste and ((_filtre_pres and _RE_PRESENTATION.search(reste)) or _RE_LIMITES.search(reste)):
             log("Discussion : phrase de presentation ecartee :", reste)
             ecarte = True
@@ -1511,7 +1543,8 @@ def _discussion_libre(dem):
             parler("Je n'ai pas compris la demande, Virus.")
         elif not parle_deja and ep == _epoque:
             log("LM Studio a repondu vide (modele :", LM_MODEL, ")")
-            parler("Je n'ai pas de réponse, Virus.")
+            if not _repli_gemini(dem):
+                parler("Je n'ai pas de réponse, Virus.")
     except Exception as e:
         log("Erreur LM Studio :", e)
         if not parle_deja and not _repli_gemini(dem):
