@@ -397,6 +397,34 @@ def raccourci_chat():
         return False
 
 
+def raccourci_licence():
+    """Raccourci sur le bureau « Entrer un code VIP » : rouvre la fenetre pour taper un code VIP plus tard. Une seule fois."""
+    try:
+        if os.name != "nt":
+            return False
+        script = os.path.join(INSTALL, "scripts", "vip", "vip_licence.py")
+        if not os.path.isfile(script):
+            return False
+        lien = os.path.join(_bureau(), "Entrer un code VIP.lnk")
+        if os.path.exists(lien):
+            return False
+        py = sys.executable or "python"
+        pw = os.path.join(os.path.dirname(py), "pythonw.exe")
+        ico = os.path.join(INSTALL, "assistant.ico")
+        env = dict(os.environ, J_LNK=lien, J_CIBLE=pw if os.path.isfile(pw) else py, J_ARGS='"%s"' % script, J_DOSSIER=INSTALL,
+                   J_ICO=(ico + ",0") if os.path.isfile(ico) else "")
+        ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:J_LNK);"
+              "$s.TargetPath=$env:J_CIBLE;$s.Arguments=$env:J_ARGS;$s.WorkingDirectory=$env:J_DOSSIER;"
+              "if($env:J_ICO){$s.IconLocation=$env:J_ICO};$s.Save()")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, capture_output=True, text=True, timeout=30)
+        ok = r.returncode == 0 and os.path.exists(lien)
+        log("Raccourci code VIP :", lien if ok else "echec " + (r.stderr or "")[:200])
+        return ok
+    except Exception as e:
+        log("Raccourci code VIP impossible :", repr(e)[:150])
+        return False
+
+
 def _python_console():
     exe = sys.executable
     if os.path.basename(exe).lower() == "pythonw.exe":
@@ -504,6 +532,7 @@ if __name__ == "__main__":
             creer_raccourci()
             demarrage_auto()
             raccourci_chat()
+            raccourci_licence()
             modules_pour_le_lanceur()
             print("Raccordement termine : %d fichier(s) mis a jour, %d lanceur(s) branche(s)." % (n, b))
         elif "--modules" in args:
@@ -517,6 +546,7 @@ if __name__ == "__main__":
             if "--verifier" not in args:
                 demarrage_auto()
                 raccourci_chat()
+                raccourci_licence()
             if "--sans-modules" not in args:
                 installer_modules(verifier="--verifier" in args)
     except Exception as e:
