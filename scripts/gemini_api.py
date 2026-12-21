@@ -41,10 +41,51 @@ def _lire_logs_recents(n=10):
     except Exception:
         return ""
 
+_VILLE_CACHE = {}
+
+def _reglages_perso():
+    """(prenom, ville) d'apres reglages_assistant.json (a la racine de l'installation). Sans fichier : Virus, sans ville."""
+    try:
+        f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reglages_assistant.json")
+        with open(f, encoding="utf-8") as fh:
+            d = json.load(fh)
+        nom = str(d.get("nom_utilisateur", "") or "").strip() or "Virus"
+        ville = str(d.get("ville", "") or "").split(",")[0].strip()
+        return nom, ville
+    except Exception:
+        return "Virus", ""
+
+def _ville_meteo():
+    """(nom de ville, latitude, longitude) ou None. Virus sans ville enregistree : Hautmont. Les autres : leur ville, sinon None."""
+    nom, ville = _reglages_perso()
+    if not ville:
+        return ("Hautmont", 50.248, 3.924) if nom == "Virus" else None
+    if ville.lower() == "hautmont":
+        return ("Hautmont", 50.248, 3.924)
+    if ville in _VILLE_CACHE:
+        return _VILLE_CACHE[ville]
+    try:
+        import urllib.parse
+        dom = "geocoding-api." + "open-" + "meteo" + ".com"
+        u = f"https://{dom}/v1/search?name={urllib.parse.quote(ville)}&count=5&language=fr&format=json"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(u, timeout=6) as r:
+            res = json.loads(r.read().decode("utf-8")).get("results") or []
+        if res:
+            ch = next((x for x in res if x.get("country_code") == "FR"), res[0])
+            _VILLE_CACHE[ville] = (ville, float(ch["latitude"]), float(ch["longitude"]))
+            return _VILLE_CACHE[ville]
+    except Exception:
+        pass
+    return None
+
 def _meteo_directe_hautmont():
     try:
+        _v = _ville_meteo()
+        if not _v:
+            return ""
         dom = "api." + "open-" + "meteo" + ".com"
-        u = f"https://{dom}/v1/forecast?latitude=50.248&longitude=3.924&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Europe%2FParis&forecast_days=2"
+        u = f"https://{dom}/v1/forecast?latitude={_v[1]}&longitude={_v[2]}&current=temperature_2m,wind_speed_10m&hourly=temperature_2m,precipitation_probability&timezone=Europe%2FParis&forecast_days=2"
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(u, timeout=6) as r:
             d = json.loads(r.read().decode("utf-8"))
@@ -56,7 +97,7 @@ def _meteo_directe_hautmont():
         t_now = str(round(float(cur.get("temperature_2m", 0)), 1)).replace(".", ",")
         v_now = int(round(float(cur.get("wind_speed_10m", 0))))
         noms_heures = {"T07:00": "7 heures", "T09:00": "9 heures", "T12:00": "midi", "T15:00": "15 heures"}
-        extraits = [f"Actuellement à Hautmont, il fait {t_now} degrés avec un vent à {v_now} kilomètres heure."]
+        extraits = [f"Actuellement à {_v[0]}, il fait {t_now} degrés avec un vent à {v_now} kilomètres heure."]
         for idx, ts in enumerate(times[24:], start=24):
             for suffixe, libelle in noms_heures.items():
                 if ts.endswith(suffixe):
@@ -84,7 +125,10 @@ def _recherche_web_ddgs(requete, log_fn=None):
     try:
         q_web = re.sub(r"\bhaumont\b", "Hautmont", requete, flags=re.I)
         if re.search(r"\b(m[ée]t[ée]o|temp[ée]rature|temps qu'il fait|pluie|pr[ée]visions)\b", q_web, re.I) and not re.search(r"\bhautmont\b", q_web, re.I):
-            q_web += " Hautmont France"
+            _n2, _v2 = _reglages_perso()
+            _v2 = _v2 or ("Hautmont" if _n2 == "Virus" else "")
+            if _v2:
+                q_web += " " + _v2 + " France"
         with DDGS() as ddgs:
             res = list(ddgs.text(q_web, region="fr-fr", max_results=5))
         return "\n".join(f"- {r.get('title','')} : {r.get('body','')}" for r in res if r.get("title") or r.get("body"))
@@ -174,7 +218,8 @@ def demander_gemini_direct(question, parler_fn, nettoyer_fn=None, log_fn=None, a
         web = _recherche_web_ddgs(q, log_fn=log_fn)
         if log_fn:
             log_fn("Recherche web DDGS :", "OK" if web else "vide")
-        sys_txt = "Tu es l'IA de renfort de Jarvis pour Virus (Hautmont, France). Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Utilise en priorité les résultats Internet ci-dessous."
+        _n, _vl = _reglages_perso()
+        sys_txt = "Tu es l'IA de renfort de Jarvis pour " + _n + (" (" + _vl + ", France)" if _vl else (" (Hautmont, France)" if _n == "Virus" else "")) + ". Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Utilise en priorité les résultats Internet ci-dessous."
         extra = ("\n\nRésultats Internet en direct :\n" + web) if web else ""
         if re.search(r"\b(bug|erreur|plante|marche pas|coince|lent|log|micro|avatar)\b", q, re.I):
             logs = _lire_logs_recents(10)

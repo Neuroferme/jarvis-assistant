@@ -1493,7 +1493,7 @@ def _discussion_libre(dem):
             "Les programmes : ouvrir et fermer une application, ouvrir tes sites et tes liens, lancer un jeu.",
             "Les fichiers : créer ou supprimer un dossier ou un fichier sur le bureau, en retrouver un, ou chercher dans leur contenu.",
             "L'écran : regarder une fenêtre, cliquer, faire un clic droit, et régler une erreur Windows.",
-            "Internet : la météo de Hautmont, la date, l'heure, et des recherches.",
+            "Internet : la météo de ta ville, la date, l'heure, et des recherches.",
             "Discord : envoyer des messages, avec ta confirmation.",
             "Les minuteurs et les comptes à rebours.",
             "Les téléchargements : te prévenir quand un gros téléchargement est fini, ouvrir le dernier, ou éteindre le PC à la fin.",
@@ -4160,6 +4160,12 @@ def traiter_commande(txt):
             if _m_txt:
                 parler(_m_txt)
                 return
+            try:
+                if _g._ville_meteo() is None:
+                    parler("Je ne connais pas ta ville, " + NOM_USER + ". Dis : ma ville est, suivi du nom de ta ville.")
+                    return
+            except Exception:
+                pass
 
     # --- "que s'est-il passe ?" : resume des dernieres minutes ---
     if re.search(r"(?:qu'est[- ]ce qui|que|qu'est[- ]ce que)\s.*(?:s'est[- ]il pass[ée]|s'est pass[ée]|tu as fait|t'as fait)|derni[èe]res? (?:actions?|commandes?|choses?|demandes?)|(?:qu'as|qu'est[- ]ce que)[- ]?tu (?:viens de |as )?fait|ce que tu viens de faire|r[ée]sume.*derni[èe]res minutes", dem, re.I):
@@ -4738,6 +4744,75 @@ def traiter_commande(txt):
                 parler("Cliqué.")
             except Exception:
                 parler("Je n'ai pas réussi cette action, Virus.")
+        return
+    if _contient(dem, "composant", "configuration", "caractéristique", "caracteristique", "carte graphique", "processeur") and _contient(dem, "pc", "ordinateur", "machine") and not _contient(dem, "clé", "cle ", "gemini", "jarvis", "réglage", "reglage"):
+        # Composants reels de CE PC (Windows), sans passer par l'IA.
+        _ps = ("$ErrorActionPreference='SilentlyContinue';"
+               "'CPU='+((Get-CimInstance Win32_Processor|Select-Object -First 1).Name);"
+               "'RAM='+[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB);"
+               "'GPU='+((Get-CimInstance Win32_VideoController|ForEach-Object{$_.Name}) -join ' / ');"
+               "'DISQUE='+((Get-CimInstance Win32_DiskDrive|ForEach-Object{$_.Model+' '+[math]::Round($_.Size/1GB)+' Go'}) -join ' / ');"
+               "'WIN='+((Get-CimInstance Win32_OperatingSystem).Caption)")
+        _inf = {}
+        try:
+            import subprocess
+            _sortie = subprocess.check_output(["powershell", "-NoProfile", "-Command", _ps],
+                                              creationflags=0x08000000, timeout=20).decode("utf-8", errors="ignore")
+            for _l in _sortie.splitlines():
+                if "=" in _l:
+                    _k, _v = _l.split("=", 1)
+                    _inf[_k.strip()] = _v.strip()
+        except Exception:
+            pass
+        try:
+            import ctypes
+            _inf["ECRANS"] = str(int(ctypes.windll.user32.GetSystemMetrics(80)))
+        except Exception:
+            pass
+        if _inf:
+            _txt = "Voici les composants de ce PC, " + NOM_USER + ". "
+            if _inf.get("CPU"): _txt += "Processeur : " + _inf["CPU"] + ". "
+            if _inf.get("RAM"): _txt += "Mémoire : " + _inf["RAM"] + " Go. "
+            if _inf.get("GPU"): _txt += "Carte graphique : " + _inf["GPU"] + ". "
+            if _inf.get("DISQUE"): _txt += "Disque : " + _inf["DISQUE"] + ". "
+            if _inf.get("WIN"): _txt += "Système : " + _inf["WIN"] + ". "
+            if _inf.get("ECRANS"): _txt += "Écrans : " + _inf["ECRANS"] + "."
+            parler(_txt)
+        else:
+            parler("Je n'arrive pas à lire les composants de ce PC, " + NOM_USER + ".")
+        return
+    _mv = re.search(r"\b(?:ma ville (?:est|c'est)|j'habite (?:à|a|au|en|dans))\s+(?:la ville de\s+|le\s+|la\s+)?([a-zà-ÿ' -]{2,40})$", dem.strip(" .!?"), re.I)
+    if _mv:
+        # La personne dit sa ville : on la range dans reglages_assistant.json (sans toucher au reste).
+        _vn = " ".join(w.capitalize() if "-" not in w else "-".join(p.capitalize() for p in w.split("-")) for w in _mv.group(1).strip(" -'").split())
+        try:
+            import json as _js
+            _fr = os.path.join(os.path.dirname(LOG_FILE), "reglages_assistant.json")
+            try:
+                with open(_fr, encoding="utf-8") as _f:
+                    _dr = _js.load(_f)
+                if not isinstance(_dr, dict):
+                    _dr = {}
+            except Exception:
+                _dr = {}
+            _dr["ville"] = _vn
+            with open(_fr, "w", encoding="utf-8") as _f:
+                _js.dump(_dr, _f, ensure_ascii=False, indent=2)
+            parler("C'est noté, ta ville est " + _vn + ", " + NOM_USER + ".")
+        except Exception:
+            parler("Je n'ai pas réussi à noter ta ville, " + NOM_USER + ".")
+        return
+    if _contient(dem, "combien") and _contient(dem, "écran", "ecran", "moniteur"):
+        # Nombre reel d'ecrans de CE PC (Windows), sans passer par l'IA.
+        try:
+            import ctypes
+            _nb = int(ctypes.windll.user32.GetSystemMetrics(80))
+        except Exception:
+            _nb = 0
+        if _nb > 0:
+            parler("Ce PC a " + str(_nb) + (" écrans" if _nb > 1 else " écran") + ", " + NOM_USER + ".")
+        else:
+            parler("Je n'arrive pas à compter les écrans de ce PC, " + NOM_USER + ".")
         return
     if _contient(dem, "regarde", "vois", "écran", "ecran", "fenêtre", "fenetre") and not _contient(dem, "ferme", "ouvre", "fais", "j'ai", "j ai", "n'ai", "n ai", "que deux", "que 2"):
         if "écran" in dem or "ecran" in dem:
