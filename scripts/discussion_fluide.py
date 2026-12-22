@@ -5411,6 +5411,28 @@ if __name__ == "__main__":
             vip_pont.brancher(sys.modules[__name__], _install)
     except Exception:
         log("VIP / chat : erreur ignoree :", traceback.format_exc())
+    # Telephone, ordres du PC, entretien et dossiers partages : chacun est isole, une erreur ne bloque pas Jarvis.
+    try:
+        import relais_telephone
+        import vip_pont as _vp
+        relais_telephone.demarrer(_install, _vp.ENTRANT, _vp.SORTANT, log)
+    except Exception as _e3:
+        log("Telephone : ignore :", _e3)
+    try:
+        import ordres_telephone
+        ordres_telephone.brancher(sys.modules[__name__], _install)
+    except Exception as _e4:
+        log("Ordres telephone : ignore :", _e4)
+    try:
+        import entretien_pc
+        entretien_pc.brancher(sys.modules[__name__], _install)
+    except Exception as _e5:
+        log("Entretien PC : ignore :", _e5)
+    try:
+        import partage_fichiers
+        partage_fichiers.demarrer_auto(_install, log)
+    except Exception as _e6:
+        log("Partage : ignore :", _e6)
     try:
         main()
     except Exception:

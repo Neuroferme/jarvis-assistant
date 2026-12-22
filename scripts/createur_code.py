@@ -105,6 +105,8 @@ def _ville_par_defaut():
         import json as _j
         f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reglages_assistant.json")
         v = _j.load(open(f, encoding="utf-8")).get("ville")
+        if isinstance(v, dict):
+            v = v.get("nom")
         return (v or "Hautmont").split(",")[0].strip() or "Hautmont"
     except Exception:
         return "Hautmont"

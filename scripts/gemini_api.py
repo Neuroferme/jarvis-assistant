@@ -50,7 +50,10 @@ def _reglages_perso():
         with open(f, encoding="utf-8") as fh:
             d = json.load(fh)
         nom = str(d.get("nom_utilisateur", "") or "").strip() or "Virus"
-        ville = str(d.get("ville", "") or "").split(",")[0].strip()
+        v = d.get("ville", "")
+        if isinstance(v, dict):          # l'installateur ecrit {"nom": ..., "lat": ..., "lon": ...}
+            v = v.get("nom", "")
+        ville = str(v or "").split(",")[0].strip()
         return nom, ville
     except Exception:
         return "Virus", ""
@@ -58,6 +61,14 @@ def _reglages_perso():
 def _ville_meteo():
     """(nom de ville, latitude, longitude) ou None. Virus sans ville enregistree : Hautmont. Les autres : leur ville, sinon None."""
     nom, ville = _reglages_perso()
+    try:      # ville ecrite par l'installateur, avec ses coordonnees : pas besoin de la chercher sur Internet
+        f = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reglages_assistant.json")
+        with open(f, encoding="utf-8") as fh:
+            _v = json.load(fh).get("ville")
+        if isinstance(_v, dict) and _v.get("lat") is not None and _v.get("lon") is not None and str(_v.get("nom", "")).strip():
+            return (str(_v["nom"]).strip(), float(_v["lat"]), float(_v["lon"]))
+    except Exception:
+        pass
     if not ville:
         return ("Hautmont", 50.248, 3.924) if nom == "Virus" else None
     if ville.lower() == "hautmont":
