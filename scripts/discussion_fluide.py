@@ -1040,6 +1040,51 @@ def _toutes_fenetres_chrome():
     return res
 
 
+def _ramener_fenetre_musique():
+    """Ramene a l'ecran la fenetre du navigateur de la musique (placee hors ecran)."""
+    u = ctypes.windll.user32
+    class _R(ctypes.Structure):
+        _fields_ = [("l", ctypes.c_long), ("t", ctypes.c_long), ("r", ctypes.c_long), ("b", ctypes.c_long)]
+    n = 0
+    for h in list(_toutes_fenetres_chrome().keys()):
+        r = _R()
+        u.GetWindowRect(h, ctypes.byref(r))
+        if r.l <= -20000 or r.t <= -20000 or u.IsIconic(h):
+            u.ShowWindow(h, 9)
+            u.SetWindowPos(h, 0, 120, 80, 1100, 700, 0x0044)
+            u.SetForegroundWindow(h)
+            n += 1
+    log("Fenetre musique ramenee :", n)
+    return n
+
+
+def _vider_corbeille_avec_accord():
+    """'vide la corbeille' : Jarvis annonce le nombre d'elements, demande oui, puis vide (definitif)."""
+    try:
+        class _Q(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_ulong), ("taille", ctypes.c_longlong), ("nombre", ctypes.c_longlong)]
+        q = _Q()
+        q.cbSize = ctypes.sizeof(_Q)
+        ctypes.windll.shell32.SHQueryRecycleBinW(None, ctypes.byref(q))
+        n, mo = int(q.nombre), int(q.taille) // (1024 * 1024)
+    except Exception:
+        n, mo = -1, 0
+    if n == 0:
+        parler("La corbeille est déjà vide, %s." % NOM_USER)
+        return
+    detail = ("Elle contient %d élément%s, environ %d méga-octets. " % (n, "s" if n > 1 else "", mo)) if n > 0 else ""
+    if not _demander_oui_non("%sTu confirmes que je vide la corbeille ? Ce sera définitif, tu ne pourras plus rien récupérer. Dis oui ou non." % detail):
+        parler("D'accord, je ne touche à rien, %s." % NOM_USER)
+        return
+    try:
+        r = ctypes.windll.shell32.SHEmptyRecycleBinW(None, None, 0x7)
+        log("Corbeille videe sur ordre :", r, "(%d elements)" % n)
+        parler("C'est fait, la corbeille est vidée, %s." % NOM_USER if r in (0, 1) else "Je n'ai pas réussi à vider la corbeille, %s." % NOM_USER)
+    except Exception:
+        log("Corbeille : echec", traceback.format_exc())
+        parler("Je n'ai pas réussi à vider la corbeille, %s." % NOM_USER)
+
+
 def _chemin_chrome():
     for base in (os.environ.get("PROGRAMFILES", r"C:\Program Files"),
                  os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"),
@@ -1201,6 +1246,7 @@ _RE_FAUSSE_ACTION = re.compile(
 # Les capacités et les limites réelles peuvent être expliquées.
 _RE_PRESENTATION = re.compile(r"(?!)")
 _RE_LIMITES = re.compile(r"(?!)")
+_RE_SAIS_PAS_FAIRE = re.compile(r"^\s*[çc]a,?\s+je ne sais pas encore (?:le )?faire", re.I)
 
 # --- Historique conversationnel persistant JARVIS ---
 _HIST_PATH = os.path.join(os.path.dirname(LOG_FILE), "historique_conversations.json")
@@ -1691,10 +1737,17 @@ def _discussion_libre(dem):
                     log("Discussion : phrase de presentation ecartee :", phrase)
                     ecarte = True
                     continue
+                if phrase and not parle_deja and _RE_SAIS_PAS_FAIRE.match(phrase):
+                    log("Discussion : le modele ne sait pas faire, Jarvis apprend :", phrase)
+                    _apprendre_en_fond(dem)
+                    parle_deja = True
+                    tampon = ""
+                    ep = -1
+                    break
                 if phrase and _RE_FAUSSE_ACTION.search(phrase):
                     log("Discussion : phrase inventee ecartee :", phrase)
                     if not parle_deja:
-                        parler("Ça, je ne sais pas encore le faire, Virus.", debut=True)
+                        _apprendre_en_fond(dem)
                         parle_deja = True
                     tampon = ""
                     ep = -1            # on arrete la lecture de cette reponse
@@ -1718,10 +1771,15 @@ def _discussion_libre(dem):
             log("Discussion : phrase de presentation ecartee :", reste)
             ecarte = True
             reste = ""
+        if reste and not parle_deja and _RE_SAIS_PAS_FAIRE.match(reste):
+            log("Discussion : le modele ne sait pas faire, Jarvis apprend :", reste)
+            _apprendre_en_fond(dem)
+            parle_deja = True
+            reste = ""
         if reste and _RE_FAUSSE_ACTION.search(reste):
             log("Discussion : phrase inventee ecartee :", reste)
             if not parle_deja:
-                parler("Ça, je ne sais pas encore le faire, Virus.", debut=True)
+                _apprendre_en_fond(dem)
                 parle_deja = True
             reste = ""
         if reste:
@@ -2662,6 +2720,18 @@ def _fermer_programme(dem_f):
     cible = re.sub(r"\b(?:sur|dans|depuis)\s+(?:mon|le|ma|l')?\s*(?:bureau|écran|ecran|pc|ordinateur)\b", " ", m.group(1))
     cible = re.sub(r"\b(?:moi|s'il te plaît|s'il te plait|le dossier|l'application|le programme|le logiciel|le raccourci|dossier|application|programme|logiciel|raccourci|la fenêtre|la fenetre|fenêtre|fenetre)\b", " ", cible)
     cible = re.sub(r"^(?:le|la|les|l')\s*", "", cible.strip()).strip()
+    if re.fullmatch(r"(?:navigateur(?: web| internet)?|browser|internet)", cible, re.I):
+        # "ferme le navigateur" : on ferme celui qui est vraiment ouvert, quel qu'il soit (pas un nom devine)
+        _nav = ["chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe"]
+        _res = [(x, _fermer_application(x)) for x in _nav]
+        log("Ferme navigateur :", _res)
+        if any(r == "fermee" for _x, r in _res) and not any(r == "echec" for _x, r in _res):
+            parler("Le navigateur est fermé, %s." % NOM_USER)
+        elif all(r == "absente" for _x, r in _res):
+            parler("Aucun navigateur n'est ouvert, %s." % NOM_USER)
+        else:
+            parler("Le navigateur ne veut pas se fermer, %s." % NOM_USER)
+        return True
     if len(cible) < 3:
         return False
     top = _meilleurs_programmes(cible)
@@ -2736,6 +2806,18 @@ def _ouvrir_site_connu(cible):
     return True
 
 
+def _apprendre_en_fond(dem):
+    """Quand Jarvis ne sait pas faire : il s'ecrit un petit programme (sans danger = tout seul, sinon il demande)."""
+    try:
+        _ap = _module("apprentissage_jarvis")
+        if _ap is None:
+            raise RuntimeError("module absent")
+        threading.Thread(target=_ap.apprendre, args=(dem, parler, log, _demander_oui_non, NOM_USER), name="apprentissage", daemon=True).start()
+    except Exception:
+        log("Apprentissage : indisponible", traceback.format_exc())
+        parler("Ça, je ne sais pas encore le faire, %s." % NOM_USER, debut=True)
+
+
 def _commande_ouvrir_programme(dem):
     m = re.search(r"\b(?:ouvre|ouvres|ouvrir|lance|lances|lancer|démarre|demarre)\b\s*(.*)$", dem)
     if not m:
@@ -2746,6 +2828,16 @@ def _commande_ouvrir_programme(dem):
     cible = re.sub(r"^(?:le|la|les|l')\s*", "", cible).strip()
     if len(cible) < 3:
         return False
+    if re.fullmatch(r"(?:navigateur(?: web| internet| par defaut| par d\u00e9faut)?|browser|internet|le web)", cible, re.I):
+        try:
+            import webbrowser
+            webbrowser.open("https://www.google.com")
+            log("Ouvre navigateur par defaut")
+            parler("J'ouvre ton navigateur, %s." % NOM_USER)
+        except Exception:
+            log("Ouvre navigateur : echec", traceback.format_exc())
+            parler("Je n'ai pas réussi à ouvrir le navigateur, %s." % NOM_USER)
+        return True
     top = _meilleurs_programmes(cible)
     log("Ouvre : '%s' -> %s" % (cible, [(round(a, 2), b) for a, b, _ in top]))
     if not top or top[0][0] < 0.55:
@@ -4299,6 +4391,61 @@ def traiter_commande(txt):
             log("Erreur commande telechargement :", traceback.format_exc())
 
 
+    # --- "vide la corbeille" : avec ton accord (oui/non), jamais sans ---
+    try:
+        if re.search(r"\b(?:vide|vides|vider|videz|vidange)\b.{0,25}\bcorbeille\b", clean) and not re.search(r"\b(?:r[ée]cup[èe]r\w*|restaur\w*|retrouv\w*)\b", clean):
+            threading.Thread(target=_vider_corbeille_avec_accord, name="vider-corbeille", daemon=True).start()
+            return
+    except Exception:
+        log("Erreur corbeille :", traceback.format_exc())
+
+    # --- competences que Jarvis s'est deja apprises tout seul ---
+    try:
+        _ap0 = _module("apprentissage_jarvis")
+        _c0 = _ap0.competence_connue(dem) if _ap0 is not None else None
+        if _c0 is not None:
+            threading.Thread(target=_ap0.executer_connue, args=(_c0, parler, log, _demander_oui_non), name="competence", daemon=True).start()
+            return
+        if _ap0 is not None and _ap0.demande_sur_le_pc(dem):
+            _apprendre_en_fond(dem)
+            return
+    except Exception:
+        log("Erreur competence apprise :", traceback.format_exc())
+
+    # --- "ramene la fenetre de la musique" ---
+    try:
+        if _contient(dem, "musique", "playlist", "lecteur", "fenêtre", "fenetre") and _contient(dem, "ramène", "ramene", "réaffiche", "reaffiche", "fais voir", "remets", "montre", "affiche") and not _contient(dem, "page", "lien", "recette", "source", "site"):
+            if _ramener_fenetre_musique():
+                parler("Voilà la fenêtre de la musique, %s." % NOM_USER)
+            else:
+                parler("Je ne trouve pas de fenêtre cachée, %s." % NOM_USER)
+            return
+    except Exception:
+        log("Erreur ramener musique :", traceback.format_exc())
+
+    # --- "ouvre la page / le lien / la source" : affiche la page d'ou vient la derniere reponse ; recettes dictees ---
+    try:
+        _ms = _module("sources_jarvis")
+        if _ms is not None:
+            if _ms.est_demande_page(dem):
+                if _ms.ouvrir_page(dem, parler, log):
+                    return
+            _ms.noter_demande(dem)
+        _mr = _module("recettes_jarvis")
+        if _mr is not None and _mr.est_demande_recette(dem):
+            def _recette_travail(_q=dem, _m=_mr):
+                try:
+                    if not _m.repondre(_q, parler, log):
+                        parler("Je ne peux pas chercher de recette pour l'instant, " + NOM_USER + ".")
+                except Exception:
+                    log("Erreur recette :", traceback.format_exc())
+            threading.Thread(target=_recette_travail, name="recette", daemon=True).start()
+            return
+        if _ms is not None and _ms.ouvrir_sujet(dem, parler, log):
+            return
+    except Exception:
+        log("Erreur recettes / sources :", traceback.format_exc())
+
     # --- renfort API Gemini direct (2-4 s, sans Chrome) ---
     if _RE_LONG_GEMINI.search(dem) and not _RE_PAS_LONG.search(dem) and not re.match(r"^(ouvre|lance|ferme|cr[ée]e|supprime|[ée]cris)\b", dem, re.I):
         if _gemini_long(dem):
@@ -5106,6 +5253,12 @@ def traiter_commande(txt):
     if _contient(dem, "ouvre", "ouvrir", "lance", "lancer", "démarre", "demarre") and not _contient(dem, "ferme", "fermer"):
         if _commande_ouvrir_programme(dem):
             return
+        try:
+            _ms2 = _module("sources_jarvis")
+            if _ms2 is not None and _ms2.ouvrir_site_direct(dem, parler, log):
+                return
+        except Exception:
+            log("Erreur page directe :", traceback.format_exc())
     if _contient(dem, "crée", "cree", "crémoi", "cremoi", "crémoit", "fabrique", "génère", "genere", "fais-moi", "fais moi") and _contient(dem, ".exe", "exécutable", "executable", "logiciel", "application", "programme") and not _contient(dem, "ouvre", "lance", "ferme"):
         log("Creation d'un logiciel demandee :", dem)
         _action("createur_code", "creer_fichier_bureau", dem, parler)

@@ -22,10 +22,10 @@
   "scripts/copilote_pc.py": "28c7a0a0a7fe032c412e67ecb3aff55394f48a2d0821aa8eb4d6136e3f67e1d0",
   "scripts/createur_code.py": "ccf4ae1c1a24ecd46ac9619f6b1a255097717993d954f71e6c7946648b6ee057",
   "scripts/detecter_materiel.py": "b972693f865d9e5c9e45ee1578ce1ad9c740b0cb6541a66e7fa65b99b9d6af0f",
-  "scripts/discussion_fluide.py": "305e8dec89094e807fb3a0b807b80ca96350777696c19406437ce5e4f56ffc0a",
+  "scripts/discussion_fluide.py": "a93c7f4143d67291e959bf7aee231db1f6bb32b960f3e6c523f53ca976853e9e",
   "scripts/ecoute_vocale.py": "e80b812dc3e12d1ed74214c1ba9a3f28b31dffbbb366c8d80fd79a7e16712461",
   "scripts/evolution_pro.py": "c09b717c8e86653f88d1fc5bb034a3fc3f2f50e9d59c6192567b936ef02873dd",
-  "scripts/gemini_api.py": "ebf24a048440aafbb257f432999ee16991838e9bba185c069e3905ba97c85d29",
+  "scripts/gemini_api.py": "700ab6e7161fa165f1ffd5a4b5ba88bdbd74100f7a011ced46a26f6699621213",
   "scripts/gemini_cle.py": "8b6a92c9dd2ac5603fcef0bed1f0527a25a58ff14ccceeb5db6e2805ea9ee076",
   "scripts/gemini_fenetre.py": "b1ee3dc8107d1f420b02737ccb557ad4d9c30b0013c69cd7e5a38b6a7828ff43",
   "scripts/gen_image_web.py": "762ed3eecc4ab7b24dd78ecfbd195a412b85dec616901288d6ae99aceaa0f8c2",
@@ -44,7 +44,9 @@
   "scripts/mise_a_jour.py": "67deb73a4d46f05bcd38f43d2709c7d4b7be1b72d8db41885aebe60bbe5be66d",
   "scripts/modes_avances.py": "42c01ff0f31eea1b0f0164614678349f4553449c98d43148700bb429542ffce2",
   "scripts/planificateur_json.py": "caa2930801a62c5b2f3d86a5601ba3643b29b7bf38f51e977fb41db85d887b06",
+  "scripts/recettes_jarvis.py": "b30f8427057034be9c9ddc3c0ceddae37c6a1701b4bffe479c4f63de205bcbd6",
   "scripts/routeur_specialistes.py": "20b3dc893b0a5831399863c88304b7021fad6b12bdd06f187608f8b4135eca05",
+  "scripts/sources_jarvis.py": "7dfa008cfe7c1bd0e040442716be29a72c3248d86ae74a9983fc17efc4816fdc",
   "scripts/super_jarvis.py": "90ac9c2484c0dccd36e8e0645dc7ed2f51525e156e119397ee756f4bb2fed01e",
   "scripts/telechargeur_jarvis.py": "01d8218c916d5b036ba6bf19806afbae0537c60b457d8be3614f3bc338421955",
   "scripts/veille_maj.py": "4db57a6446f89862abe2dd5f0107c5ac8f4f8176c385dbf5d4261fa86e6a6bd0",
@@ -61,11 +63,11 @@
   "scripts/vip/vip_install.py": "d15ada5a7999c7e920f68cad680d77287347607b977cc10b16b4243a6780da0a",
   "scripts/vip/vip_licence.py": "174d60d754c04395194295c3e26d289c750a6b266182f66f09d6428272e408e8",
   "scripts/vip/vip_noms.py": "12f4741036360633f1cc7e7c8092dbc1c063777e8ab1dd79275b80e6f30f45b8",
-  "scripts/vip/vip_pont.py": "b5713a85774af2a2fa1b0faeedf9ec3d4ccde819f210b0365e732551145f013c",
+  "scripts/vip/vip_pont.py": "dbbce114066d2643b2f3f1ff8252c379e8c98df0fb8f37e9bd7350356dbbf579",
   "scripts/vip/vip_ui.py": "c077e5f8e6b0f0e305c0e333c92e57ac611fd8f25d22e16f622b53d4f1eb1b2a",
   "scripts/voix_humaine.py": "8c8bf8b4a80cbffcf7c67a796dbdabb2f906c108747e6d62710f4b572299c132",
   "scripts/volume_app.py": "ff7dc70a89430ee1dc217d6c083f0e0befaf461bd0be1fe3bc150b487c5b7bf5",
   "test_mistral.py": "b618e11fceb0b58ceb80f37a6968f2533de406c5b5589c8c56c2a297d242be55"
  },
- "version": "2026.12.25-0959"
+ "version": "2026.12.25-2008"
 }

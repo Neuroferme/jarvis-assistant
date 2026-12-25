@@ -21,6 +21,7 @@ def brancher(jarvis, dossier):
     f_in, f_out, f_vivant = (os.path.join(dossier, n) for n in (ENTRANT, SORTANT, VIVANT))
     for f in (f_in, f_out):
         open(f, "a").close()
+    derniere_phrase = ["", 0.0]   # evite de traiter deux fois le meme message d'affilee
     pos = [os.path.getsize(f_in)]  # les anciens messages ne sont pas rejoués
     f_voix, f_micro = os.path.join(dossier, VOIX), os.path.join(dossier, MICRO)
     ecrit_jusqua = [0.0]   # tant que c'est dans le futur : on parle avec Jarvis par écrit
@@ -221,6 +222,10 @@ def brancher(jarvis, dossier):
                     texte = (texte or "").strip()
                     if not texte:
                         continue
+                    if texte == derniere_phrase[0] and time.time() - derniere_phrase[1] < 8:
+                        log("Chat : meme message deja traite, ignore :", texte[:60])
+                        continue
+                    derniere_phrase[0], derniere_phrase[1] = texte, time.time()
                     log("Chat : message ecrit recu :", texte[:120])
                     ecrit_jusqua[0] = time.time() + 120
                     if getattr(jarvis, "en_parole", False):   # Jarvis parle encore : on le fait taire pour prendre ton message

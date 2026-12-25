@@ -160,6 +160,11 @@ def _recherche_web_ddgs(requete, log_fn=None):
                     log_fn("Recherche web : essai sans resultat (%s)" % _qe[:40], str(_ee)[:60])
             if res:
                 break
+        try:                              # retient les pages trouvees pour "ouvre la page"
+            import sources_jarvis
+            sources_jarvis.retenir([r.get("href") for r in res], requete)
+        except Exception:
+            pass
         return "\n".join(f"- {r.get('title','')} : {r.get('body','')}" for r in res if r.get("title") or r.get("body"))
     except Exception as e:
         if log_fn:
