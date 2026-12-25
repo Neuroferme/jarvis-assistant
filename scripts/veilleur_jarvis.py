@@ -150,6 +150,27 @@ def _flux(stream):
         yield data[:, 0] if data.ndim > 1 else data
 
 
+def _voix_ok(audio):
+    """Seule la voix enregistree de Virus peut rallumer Jarvis. En cas de doute ou d'erreur technique : on laisse passer (jamais bloque dehors)."""
+    try:
+        sys.path.insert(0, os.path.join(ICI, "orchestre_dev"))
+        import voix, visage
+        if not (voix.enregistre() and voix.modele_present()):
+            return True
+        sc = voix.score(audio)
+        if sc is None:
+            return True
+        seuil = float(visage._config().get("seuil_voix", voix.SEUIL_VOIX_DEFAUT))
+        if sc < seuil:
+            log("Reveil refuse : ce n'est pas la voix enregistree (ressemblance %.2f, seuil %.2f)" % (sc, seuil))
+            return False
+        log("Voix reconnue (ressemblance %.2f)" % sc)
+        return True
+    except Exception as e:
+        log("Controle de voix ignore :", repr(e))
+        return True
+
+
 def _allumer():
     p = _lanceur()
     if not p:
@@ -209,6 +230,8 @@ def main():
                     if texte:
                         log("Entendu :", texte)
                     if est_une_demande_de_reveil(texte, noms):
+                        if not _voix_ok(audio):
+                            continue
                         if _allumer():
                             pas_avant = time.time() + 90
                         break

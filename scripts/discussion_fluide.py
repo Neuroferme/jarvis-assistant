@@ -137,6 +137,22 @@ LM_MODEL_SECOURS = "qwen2.5-7b-instruct"
 VOIX = _REGLAGES.get("voix") or "fr-FR-HenriNeural"
 VOIX_RATE = "-5%"
 VOIX_PITCH = "-5Hz"
+# Mots que la voix prononce mal : on change seulement l'ecriture envoyee a la voix (le journal garde le vrai texte).
+# Les nombres avec des centaines (100, 900, 12900) : la voix dit « cents » avec le S (« sense ») ; on les ecrit nous-memes en lettres, avec « cent ».
+_PRONONCIATION = ((re.compile(r"\bcents\b", re.I), "cent"), (re.compile(r"\bquatre-vingts\b", re.I), "quatre-vingt"))
+_RE_NOMBRE_CENT = re.compile(r"(?<![\d.,])(\d{3,5})(?![\d]|[.,]\d)")
+
+
+def _prononciation(texte):
+    try:
+        _nb = _module("performances_pc").nombre_fr
+        texte = re.sub(r"(?<=\d)\s*%", " pour cent", texte)
+        texte = _RE_NOMBRE_CENT.sub(lambda m: _nb(int(m.group(1))) if int(m.group(1)) % 1000 >= 100 else m.group(1), texte)
+    except Exception:
+        pass                                   # au pire : la voix lit les chiffres comme avant
+    for _rx, _rep in _PRONONCIATION:
+        texte = _rx.sub(_rep, texte)
+    return texte
 
 ETAT_FILE = r"{{INSTALL}}\etat_jarvis.txt"
 
@@ -305,7 +321,42 @@ def _decouper(phrase, maxi=150, premier=60):
     return [m for m in morceaux if m]
 
 
+_refus_visage = {"jusqua": 0.0}
+
+
+def _traiter_micro(txt, audio=None):
+    """Ordre dit au MICRO du PC. Si la reconnaissance du visage est active, seul Virus peut commander ; les autres n'ont droit
+    qu'aux renseignements basiques. Les ordres du telephone et du HP n'y passent pas. Au moindre souci, l'ordre passe normalement."""
+    try:
+        import visage
+        _c = visage.collecte(audio, txt, log)        # enregistrement de la voix en cours : on garde le son, on n'execute rien
+        if _c is not None:
+            if _c != visage.SILENCE:
+                parler(_c)
+            return
+    except Exception as _ec:
+        log("Voix : ignore :", _ec)
+    try:
+        clean = str(txt).strip(" ,.!?;:").lower().replace("\u2019", "'")
+        adresse = bool(re.search(MOTS_REVEIL, clean, flags=re.I))
+        libre = (not adresse) and time.time() <= ecoute_libre_jusqua and len(clean) >= 8 and len(re.findall(r"\w{2,}", clean)) >= 2
+        if (adresse or libre) and not en_parole and _a_confirmer["action"] is None and not _attente_choix["options"]:
+            if time.time() < _refus_visage["jusqua"]:
+                return          # juste apres un refus : on ignore l'echo de la voix de Jarvis
+            import visage
+            phrase = visage.decider(txt, log, audio=audio, dormant=bool(_silence.get("actif")), dire=parler)
+            if phrase:
+                _refus_visage["jusqua"] = time.time() + 8.0
+                if phrase != visage.SILENCE:
+                    parler(phrase)
+                return
+    except Exception as _ev:
+        log("Visage : ignore :", _ev)
+    traiter_commande(txt)
+
+
 _silence = {"actif": False, "sommeil": False}
+JOURNAL_PAROLES = True   # ecrit dans le journal ce que Jarvis dit (temporaire, a couper quand ce n'est plus utile)
 
 
 def parler(texte, debut=True, force=False):
@@ -319,6 +370,11 @@ def parler(texte, debut=True, force=False):
         texte = texte.replace("code Jarvis", "code_jarvis_").replace("Jarvis", NOM_IA).replace("code_jarvis_", "code Jarvis")   # le dossier garde son nom
     if NOM_USER != "Virus":
         texte = texte.replace("Virus", NOM_USER)
+    if JOURNAL_PAROLES:
+        try:
+            log("Dit :", str(texte).strip()[:300])   # temporaire : pour voir ce que Jarvis repond (mettre JOURNAL_PAROLES = False pour couper)
+        except Exception:
+            pass
     phrases = []
     for p in re.split(r"(?<=[.!?])\s+", str(texte).strip()):
         if p.strip() and re.search(r"\w", p):   # un morceau sans lettre (« ». ») ne peut pas etre prononce
@@ -434,7 +490,7 @@ def _preparateur():
             ok = False
             for essai in (1, 2):
                 try:
-                    boucle.run_until_complete(edge_tts.Communicate(texte, VOIX, rate=VOIX_RATE, pitch=VOIX_PITCH).save(f_mp3))
+                    boucle.run_until_complete(edge_tts.Communicate(_prononciation(texte), VOIX, rate=VOIX_RATE, pitch=VOIX_PITCH).save(f_mp3))
                     ok = os.path.exists(f_mp3) and os.path.getsize(f_mp3) > 0
                     if ok:
                         break
@@ -605,7 +661,7 @@ def regler_son(dem):
 if NOM_IA.lower() == "jarvis":
     # "avis", "service", "devis", "j'arrive" sont de vrais mots : ils ne reveillent Jarvis qu'en TOUT DEBUT de phrase
     # (sinon "a mon avis..." ou "le service client..." lance une reponse sans que personne n'ait dit Jarvis)
-    MOTS_REVEIL = r"(?:\b(?:jarvis|j'arvis|jarvice|jarvi|jarvisse|jarvise|jarves|jarbis|jarbi|garvis|djarvis|charvis|gervais|jarvès)\b|^\W*(?:j'arrive|service|avis|devis)\b)"
+    MOTS_REVEIL = r"(?:\b(?:jarvis|j'arvis|jarvice|jarvi|jarvisse|jarvise|jarves|jarbis|jarbi|garvis|djarvis|charvis|gervais|jarvès|jervis|jervice|jervise|gervis|djervis|chervis|jarvice|jarvys|jarviss)\b|^\W*(?:j'arrive|service|avis|devis)\b)"
 else:       # nom choisi + les ecritures que la reconnaissance vocale donne parfois (ajoutees dans variantes_nom)
     MOTS_REVEIL = r"\b(?:" + "|".join(re.escape(m.lower()) for m in [NOM_IA] + _REGLAGES["variantes_nom"]) + r")\b"
 
@@ -1136,6 +1192,7 @@ def _nettoyer_texte(t):
 _RE_FAUSSE_ACTION = re.compile(
     r"(\b[ée]tape\s*\d|j'en suis [àa]|je suis en train|je m'en occupe|je m'y mets|je vais (?:te |vous )?(?:cr[ée]er|installer|ouvrir|lancer|pr[ée]parer|g[ée]n[ée]rer|coder|[ée]crire|faire|t[ée]l[ée]charger)|"
     r"c'est (?:fait|pr[êe]t|termin[ée]|install[ée]|cr[ééee]+)|j'ai (?:cr[ée]{1,2}|ouvert|lanc[ée]|install[ée]|fait|envoy[ée]|supprim[ée]|termin[ée]|t[ée]l[ée]charg[ée]|g[ée]n[ée]r[ée]|[ée]crit|programm[ée])|"
+    r"\b(?:dossier|fichier|document)s?\s+(?:cr[ée]{1,2}|enregistr[ée]|supprim[ée]|d[ée]plac[ée]|copi[ée]|envoy[ée])e?s?\b|"
     r"en cours de (?:cr[ée]ation|installation|t[ée]l[ée]chargement|g[ée]n[ée]ration)|un instant|patiente|voici (?:le|ton|ta|votre) (?:code|fichier|extension|lien)|"
     r"\b(?:1|2|3|4|5)\s*[.)]\s+\w)", re.I)
 
@@ -1583,7 +1640,7 @@ def _discussion_libre(dem):
                 {"role": "system", "content": "Tu es " + NOM_IA + ", l'assistant vocal français de " + NOM_USER + ", sur Windows 11. " + faits +
                  " Réponds par UNE seule phrase courte (moins de 15 mots), sans commentaire, sans anecdote, sans rien ajouter : si on te donne une information, réponds seulement « Noté, Virus. » ; si on te pose une question, donne seulement la réponse. Seulement si on te demande explicitement un résumé, une explication ou une histoire, réponds en 8 à 12 phrases courtes. Tutoie toujours Virus (tu, ton, ta, te), ne le vouvoie JAMAIS : n'écris jamais « vous », « votre » ni « vos ». Exemples : « Ton chiffre préféré est le treize, Virus. » et « Je ne connais pas ton chiffre préféré, Virus. » Même quand il parle de toi ou te fait une remarque, réponds par une seule phrase courte. Jamais de markdown, de balises, de liste ni d'étapes."
                  " IMPORTANT : dans cette discussion libre tu réponds seulement avec des mots. Les actions sur le PC (musique, volume, applications...) sont gérées à part par des commandes vocales : ne dis donc jamais que tu es incapable d'agir sur le PC."
-                 " Ne te présente pas de toi-même. Si on te demande qui tu es ou ce que tu peux faire, réponds honnêtement en une phrase : un assistant vocal qui discute et qui exécute des commandes sur le PC."
+                 " Si on te demande une action sur le PC que tu ne sais pas faire, réponds exactement : Ça, je ne sais pas encore le faire, Virus. N'écris jamais « je ne suis qu'un assistant » ni « je ne peux rien faire »; n'écris jamais qu'un dossier, un fichier ou un document est créé, enregistré ou envoyé. Ne te présente pas de toi-même. Si on te demande qui tu es ou ce que tu peux faire, réponds honnêtement en une phrase : un assistant vocal qui discute et qui exécute des commandes sur le PC."
                  " Ne dis jamais que tu as fait, que tu fais ou que tu vas faire une action (ouvrir, créer, installer, télécharger, étape, en cours...)."
                  " Si Virus te demande ton avis, ce que tu préfères ou ce qui est le mieux entre deux choses, donne TOUJOURS un choix net en une phrase courte avec une raison (par exemple : « Firefox, il respecte mieux ta vie privée. »), comme un ami qui tranche. Ne dis jamais « je n'ai pas d'avis », « ça dépend » ou « en tant qu'IA »."
                   " N'invente rien. Si tu n'es pas sûr de la réponse, réponds exactement : Je ne sais pas, Virus."
@@ -1637,7 +1694,7 @@ def _discussion_libre(dem):
                 if phrase and _RE_FAUSSE_ACTION.search(phrase):
                     log("Discussion : phrase inventee ecartee :", phrase)
                     if not parle_deja:
-                        parler("Je ne peux pas faire ça en discutant, Virus.", debut=True)
+                        parler("Ça, je ne sais pas encore le faire, Virus.", debut=True)
                         parle_deja = True
                     tampon = ""
                     ep = -1            # on arrete la lecture de cette reponse
@@ -1664,7 +1721,7 @@ def _discussion_libre(dem):
         if reste and _RE_FAUSSE_ACTION.search(reste):
             log("Discussion : phrase inventee ecartee :", reste)
             if not parle_deja:
-                parler("Je ne peux pas faire ça en discutant, Virus.", debut=True)
+                parler("Ça, je ne sais pas encore le faire, Virus.", debut=True)
                 parle_deja = True
             reste = ""
         if reste:
@@ -2633,6 +2690,52 @@ def _fermer_programme(dem_f):
     return True
 
 
+# Sites tres courants : "ouvre Amazon" ouvre la page dans le navigateur (Jarvis n'achete rien, il ouvre seulement la page)
+_SITES_CONNUS = (
+    (("amazon", "amazone", "amazonne"), "Amazon", "https://www.amazon.fr"),
+    (("google", "gogol", "goggle"), "Google", "https://www.google.fr"),
+    (("youtube", "you tube", "youtub"), "YouTube", "https://www.youtube.com"),
+    (("gmail", "g mail", "jimail", "mail google"), "Gmail", "https://mail.google.com"),
+    (("facebook", "face book"), "Facebook", "https://www.facebook.com"),
+    (("leboncoin", "le bon coin", "bon coin"), "Leboncoin", "https://www.leboncoin.fr"),
+    (("ebay", "e bay"), "eBay", "https://www.ebay.fr"),
+    (("wikipedia", "wikipédia"), "Wikipédia", "https://fr.wikipedia.org"),
+    (("cdiscount", "c discount"), "Cdiscount", "https://www.cdiscount.com"),
+    (("aliexpress", "ali express"), "AliExpress", "https://fr.aliexpress.com"),
+    (("vinted",), "Vinted", "https://www.vinted.fr"),
+    (("instagram",), "Instagram", "https://www.instagram.com"),
+    (("tiktok", "tik tok"), "TikTok", "https://www.tiktok.com"),
+    (("twitter",), "X", "https://x.com"),
+    (("la poste", "laposte"), "La Poste", "https://www.laposte.fr"),
+    (("ameli",), "Ameli", "https://www.ameli.fr"),
+    (("france travail",), "France Travail", "https://www.francetravail.fr"),
+)
+
+
+def _ouvrir_site_connu(cible):
+    """Ouvre un site courant (ou une adresse comme exemple.fr) dans le navigateur. Rend True si c'est fait ou tente, False si inconnu."""
+    c = " " + re.sub(r"\s+", " ", (cible or "").lower()).strip() + " "
+    url, nom = None, None
+    m = re.fullmatch(r"\s*(?:www\.)?([a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)*\.(?:fr|com|org|net|be|eu|ch|io))(/\S*)?\s*", c)
+    if m:
+        url, nom = "https://" + m.group(1) + (m.group(2) or ""), m.group(1)
+    else:
+        for mots, joli, lien in _SITES_CONNUS:
+            if any((" " + mot + " ") in c or c.strip().startswith(mot + " ") or c.strip() == mot for mot in mots):
+                url, nom = lien, joli
+                break
+    if not url:
+        return False
+    log("Ouvre : site connu", nom, "->", url)
+    parler("J'ouvre %s, Virus." % nom)
+    try:
+        os.startfile(url)
+    except Exception:
+        log("Ouvre : site impossible a ouvrir", traceback.format_exc())
+        parler("Je n'ai pas réussi à ouvrir %s, Virus." % nom)
+    return True
+
+
 def _commande_ouvrir_programme(dem):
     m = re.search(r"\b(?:ouvre|ouvres|ouvrir|lance|lances|lancer|démarre|demarre)\b\s*(.*)$", dem)
     if not m:
@@ -2646,7 +2749,7 @@ def _commande_ouvrir_programme(dem):
     top = _meilleurs_programmes(cible)
     log("Ouvre : '%s' -> %s" % (cible, [(round(a, 2), b) for a, b, _ in top]))
     if not top or top[0][0] < 0.55:
-        return False
+        return _ouvrir_site_connu(cible)    # pas un programme : peut-etre un site (Amazon...)
     sc, nom, chemin = top[0]
     if sc < 0.78:
         if not _demander_oui_non("Tu veux dire %s ?" % nom):
@@ -4114,6 +4217,15 @@ def traiter_commande(txt):
     # --- le menu "streaming" attend un numero (sans mot de reveil) ---
     if _attente_choix["options"] and _reponse_choix(clean):
         return
+    # --- "a quelle heure passe <film>" (sans dire cinema) : horaires du film ; si ce n'est pas un film connu, on continue normalement ---
+    if re.search(r"\b(?:à|a)\s+quelle\s+heure\s+(?:passe|passent|joue|jouent|commence|sort)\b", clean) \
+            and not re.search(r"\b(?:bus|train|tram|métro|metro|car|facteur|courrier|camion|soleil|lune|marée|maree|avion|livraison|colis|boulanger|poubelle|ordures)\b", clean):
+        try:
+            _mc0 = _module("cinema_seances")
+            if _mc0 is not None and _mc0.repondre(clean, parler, log, film_requis=True):
+                return
+        except Exception:
+            log("Erreur cinema (film) :", traceback.format_exc())
     # --- une confirmation est attendue (ex. suppression) : oui / non, sans mot de reveil ---
     if _a_confirmer["action"] is not None:
         if time.time() < _a_confirmer["expire"]:
@@ -4457,6 +4569,22 @@ def traiter_commande(txt):
         parler(("En ce moment : " + ph) if ph else "Aucun lecteur n'est en route, Virus.")
         return
 
+    # --- cinema (salles, seances, films a l'affiche) : question d'information sur internet, PAS une recherche de streaming ---
+    if _contient(dem, "cinéma", "cinema", "à l'affiche", "a l'affiche", "séance", "seance") \
+            and not _contient(dem, "streaming", "tous mes sites", "tous les sites", "tous tes sites", "youtube", "netflix", "ouvre", "lance"):
+        def _cinema_travail(_q=dem):
+            try:
+                _mc = _module("cinema_seances")      # lit la page de la salle (films + seances du jour)
+                if _mc is not None and _mc.repondre(_q, parler, log):
+                    return
+            except Exception:
+                log("Erreur cinema :", traceback.format_exc())
+            _g_c = _module("gemini_api")             # sinon : recherche internet comme avant
+            if _g_c is not None and hasattr(_g_c, "demander_gemini_direct"):
+                _g_c.demander_gemini_direct(_q, parler, _nettoyer_texte, log, _a_confirmer)
+        threading.Thread(target=_cinema_travail, name="cinema", daemon=True).start()
+        return
+
     # --- film : cherche le film sur tous les sites (YouTube + sites de streaming enregistres), un onglet par site ---
     if (_contient(dem, "où voir", "ou voir", "où regarder", "ou regarder") or (_contient(dem, "film") and _contient(
             dem, "partout", "tous les sites", "tous mes sites", "tous tes sites"))):
@@ -4580,15 +4708,29 @@ def traiter_commande(txt):
         parler(regler_son(dem))
         return
 
-    if _contient(dem, "quelle date", "quel date", "la date", "quel jour", "quelle jour", "on est quel", "on est quelle", "on est le", "on est le combien", "le combien on est", "date d'aujourd", "date du jour", "quantième", "quantieme"):
+    if _contient(dem, "quelle date", "quel date", "la date", "quel jour", "quelle jour", "on est quel", "on est quelle", "on est le", "on est le combien", "le combien on est", "date d'aujourd", "date du jour", "quantième", "quantieme", "what day", "what date", "what's the date", "whats the date", "today's date", "the date today"):
         now = datetime.datetime.now()
         jours = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
         mois = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
         parler("Nous sommes %s %d %s %d, Virus." % (jours[now.weekday()], now.day, mois[now.month - 1], now.year))
         return
-    if "heure" in dem:
+    if "heure" in dem or re.search(r"\bwhat(?:['’]?s|\s+is)?\s+the\s+time\b|\bwhat\s+time\b|\btime\s+is\s+it\b|\bcurrent\s+time\b|\bthe\s+time\s+now\b", dem, re.I):
         now = datetime.datetime.now()
         parler("Il est %d heures %d, Virus." % (now.hour, now.minute))
+        return
+
+    # --- recuperation de fichiers supprimes (PhotoRec) : cherche sur C:, range ce qui est retrouve sur un autre disque ---
+    if _contient(dem, "récup", "recup", "retrouv", "restaur") \
+            and _contient(dem, "supprim", "effac", "corbeille", "perdu", "disparu") \
+            and not _contient(dem, "mot de passe", "compte", "mail", "message", "téléphone", "telephone"):
+        try:
+            _mr = _module("recuperation")
+            if _mr is None:
+                raise RuntimeError("module absent")
+            _mr.lancer(dem, parler, log)
+        except Exception:
+            log("Erreur recuperation :", traceback.format_exc())
+            parler("Je n'ai pas réussi à lancer la récupération, Virus.")
         return
 
     # --- supprimer un dossier / fichier du bureau (corbeille, avec confirmation) ---
@@ -4610,8 +4752,9 @@ def traiter_commande(txt):
             parler("Je n'arrive pas à ouvrir la fenêtre de la clé.")
         return
     # --- creer un dossier / fichier sur le bureau (direct, sans souris) ---
-    if _contient(dem, "image", "icône", "icone", "logo", "illustration", "dessin") and _contient(dem, "génère", "genere", "générer", "crée", "cree", "créer", "creer", "fais", "fait", "dessine", "dessiner"):
-        sujet = re.sub(r"^.*?(?:image|ic[ôo]ne|logo|illustration|dessin)\s*(?:de\s+|d'|du\s+|des\s+)?", "", dem, flags=re.I)
+    if (_contient(dem, "image", "icône", "icone", "logo", "illustration", "dessin") and _contient(dem, "génère", "genere", "générer", "crée", "cree", "créer", "creer", "fais", "fait", "dessine", "dessiner")) \
+            or (_contient(dem, "photo") and _contient(dem, "génère", "genere", "générer", "generer", "crée", "cree", "créer", "creer")):
+        sujet = re.sub(r"^.*?(?:image|ic[ôo]ne|logo|illustration|dessin|photo)\s*(?:de\s+|d'|du\s+|des\s+)?", "", dem, flags=re.I)
         sujet = re.sub(r"\b(?:sur|dans|au|à|du)\s+(?:le\s+|mon\s+|ton\s+)?bureau\b", "", sujet, flags=re.I).strip(" .!?,")
         if not sujet:
             parler(f"Quelle image veux-tu que je génère, {NOM_USER} ?")
@@ -4745,12 +4888,58 @@ def traiter_commande(txt):
             parler("Cette action n'est pas disponible, Virus.")
         return
 
+    # --- controle de Windows (fichiers systeme, disques, protection, erreurs graves) : lecture seule, ne repare rien ---
+    if _contient(dem, "vérifi", "verifi", "scan", "analys", "contrôl", "control", "inspect") \
+            and _contient(dem, "windows", "système", "systeme") \
+            and not _contient(dem, "script", "mise à jour", "mises à jour", "mise a jour", "mises a jour", "update", "météo", "meteo", "antivirus"):
+        try:
+            _mv = _module("verif_windows")
+            if _mv is None:
+                raise RuntimeError("module absent")
+            _mv.lancer(parler, log)
+        except Exception:
+            log("Erreur controle Windows :", traceback.format_exc())
+            parler("Je n'ai pas réussi à lancer le contrôle de Windows, Virus.")
+        return
+
+    # --- temperatures du PC (lecture des capteurs : processeur, carte graphique, disques, carte mere, water cooling) ---
+    if _contient(dem, "température", "temperature", "chauffe", "chauffent", "surchauffe") \
+            and _contient(dem, "pc", "ordinateur", "machine", "processeur", "cpu", "disque", "carte mère", "carte mere", "water", "liquide",
+                          "refroidissement", "ventilat", "composant", "toutes", "partout") \
+            and not _contient(dem, "météo", "meteo", "demain", "dehors", "hautmont", "france", "extérieur", "exterieur"):
+        try:
+            _mc = _module("capteurs_pc")
+            if _mc is None:
+                raise RuntimeError("module absent")
+            if not _mc.est_admin():
+                parler("Je lis les capteurs, Virus. Windows va te demander l'autorisation : clique sur oui.")
+            parler(_mc.rapport_temperatures())
+        except Exception:
+            log("Erreur temperatures :", traceback.format_exc())
+            parler("Je n'ai pas réussi à lire les températures, Virus.")
+        return
+
+    # --- performances du PC : quels jeux il peut faire tourner (estimation d'apres les composants) ---
+    if (_contient(dem, "performance", "performances", "perfs", "puissance", "puissant", "limites") and _contient(dem, "pc", "ordinateur", "machine")) \
+            or _contient(dem, "quels jeux", "quel jeu", "triple a", "triple à", "double a", "double à") \
+            or (_contient(dem, "faire tourner", "tourner sur") and _contient(dem, "jeu", "jeux", "pc", "ordinateur")):
+        try:
+            _mp = _module("performances_pc")
+            if _mp is None:
+                raise RuntimeError("module absent")
+            parler(_mp.rapport_performances())
+        except Exception:
+            log("Erreur performances :", traceback.format_exc())
+            parler("Je n'ai pas réussi à lire les composants de ton PC, Virus.")
+        return
     # --- etat du PC ---
     if _contient(dem, "vram", "mémoire vidéo", "memoire video", "carte graphique", "température", "temperature") and not _contient(dem, "m?t?o", "meteo", "demain", "matin", "soir", "dehors", "hautmont", "france", "semaine"):
         _action("evolution_pro", "verifier_vram_rtx4060", parler)
         return
     if _contient(dem, "diagnostic", "comment va mon pc", "état du pc", "etat du pc", "état de mon pc", "etat de mon pc",
-                 "santé du pc", "sante du pc", "charge du processeur", "charge du pc"):
+                 "santé du pc", "sante du pc", "charge du processeur", "charge du pc", "mon pc rame", "le pc rame", "ça rame", "ca rame",
+                 "utilisation du processeur", "utilisation du cpu", "utilisation de la mémoire", "utilisation de la memoire", "utilisation de la ram", "charge du cpu") \
+            or (_contient(dem, "performance", "performances", "perfs", "vitesse") and _contient(dem, "pc", "ordinateur", "machine")):
         try:
             parler(_module("copilote_pc").diagnostic_pc())
         except Exception:
@@ -4803,6 +4992,9 @@ def traiter_commande(txt):
                "'RAM='+[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB);"
                "'GPU='+((Get-CimInstance Win32_VideoController|ForEach-Object{$_.Name}) -join ' / ');"
                "'DISQUE='+((Get-CimInstance Win32_DiskDrive|ForEach-Object{$_.Model+' '+[math]::Round($_.Size/1GB)+' Go'}) -join ' / ');"
+               "'MHZ='+((Get-CimInstance Win32_Processor|Select-Object -First 1).MaxClockSpeed);"
+               "'CARTEMERE='+((Get-CimInstance Win32_BaseBoard|Select-Object -First 1)|ForEach-Object{$_.Manufacturer+' '+$_.Product});"
+               "'DISQUES='+((Get-PhysicalDisk|ForEach-Object{[string]$_.MediaType+'/'+[string]$_.BusType+'/'+[string]$_.Size}) -join ' ; ');"
                "'WIN='+((Get-CimInstance Win32_OperatingSystem).Caption)")
         _inf = {}
         try:
@@ -4822,12 +5014,34 @@ def traiter_commande(txt):
             pass
         if _inf:
             _txt = "Voici les composants de ce PC, " + NOM_USER + ". "
-            if _inf.get("CPU"): _txt += "Processeur : " + _inf["CPU"] + ". "
+            if _inf.get("CPU"):
+                try:
+                    _cpu_dit = _module("performances_pc").dire_cpu(_inf["CPU"], _inf.get("MHZ"))
+                except Exception:
+                    _cpu_dit = _inf["CPU"]
+                _txt += "Processeur : " + _cpu_dit + ". "
+            if _inf.get("CARTEMERE"):
+                try:
+                    _txt += "Carte mère : " + _module("performances_pc").dire_carte_mere(_inf["CARTEMERE"]) + ". "
+                except Exception:
+                    pass
             if _inf.get("RAM"): _txt += "Mémoire : " + _inf["RAM"] + " Go. "
-            if _inf.get("GPU"): _txt += "Carte graphique : " + _inf["GPU"] + ". "
-            if _inf.get("DISQUE"): _txt += "Disque : " + _inf["DISQUE"] + ". "
+            if _inf.get("GPU"):
+                try:
+                    _txt += "Carte graphique : " + _module("performances_pc").dire_gpu(_inf["GPU"]) + ". "
+                except Exception:
+                    _txt += "Carte graphique : " + _inf["GPU"] + ". "
+            if _inf.get("DISQUE"):
+                _veut_ref = _contient(dem, "référence", "reference", "modèle", "modele", "marque")
+                _dd = ""
+                if not _veut_ref:
+                    try:
+                        _dd = _module("performances_pc").dire_disques(_inf.get("DISQUES", ""))
+                    except Exception:
+                        _dd = ""
+                _txt += ("Disques : " + _dd + ". ") if _dd else ("Disque : " + _inf["DISQUE"] + ". ")
             if _inf.get("WIN"): _txt += "Système : " + _inf["WIN"] + ". "
-            if _inf.get("ECRANS"): _txt += "Écrans : " + _inf["ECRANS"] + "."
+            if _inf.get("ECRANS"): _txt += "Tu as " + _inf["ECRANS"] + (" écran." if _inf["ECRANS"] == "1" else " écrans.")
             parler(_txt)
         else:
             parler("Je n'arrive pas à lire les composants de ce PC, " + NOM_USER + ".")
@@ -5198,6 +5412,9 @@ def main():
     if _ma is not None:
         _ma.demarrer_sentinelle(parler)
         log("Sentinelle (temperature carte graphique, disque C) : active")
+    _sp = _module("surveillance_pc")
+    if _sp is not None:
+        _sp.demarrer(parler, log)
     threading.Thread(target=_surveiller_films, name="surveille-films", daemon=True).start()
     _mt = _module("alerte_telechargement")
     if _mt is not None:
@@ -5332,7 +5549,8 @@ def main():
                             if len(audio_buf) >= 3 and float(np.max(np.abs(np.concatenate(audio_buf)))) >= 0.15:
                                 t_stt = time.time()
                                 moteur_stt = (_stt_leger["obj"] if (_mode_leger and _stt_leger["obj"] is not None) else stt)
-                                segs, _ = moteur_stt.transcribe(np.concatenate(audio_buf), language="fr", beam_size=1,
+                                _audio_ordre = np.concatenate(audio_buf).copy()          # gardee pour la verification de la voix
+                                segs, _ = moteur_stt.transcribe(_audio_ordre, language="fr", beam_size=1,
                                                          condition_on_previous_text=False,
                                                          initial_prompt=NOM_IA + ", " + NOM_USER + ", mets de la musique, baisse le volume de Chrome, je veux discuter.")
                                 segs = list(segs)
@@ -5358,7 +5576,7 @@ def main():
                                     txt = ""
                                 if (len(txt) >= 3 or re.fullmatch(r"(?:[1-9]|un|deux|trois|oui|ouais|ouai|wouais|yes|ok|okay|non|nan|nope)", txt.lower().strip(" .!?"))) and not any(h in txt.lower() for h in ("sous-titre", "amara", "merci.")):
                                     log("Entendu :", txt)
-                                    threading.Thread(target=traiter_commande, args=(txt,), daemon=True).start()
+                                    threading.Thread(target=_traiter_micro, args=(txt, _audio_ordre), daemon=True).start()
                             audio_buf = []
                             if not en_parole:
                                 _maj_etat_ia("repos")
@@ -5433,6 +5651,24 @@ if __name__ == "__main__":
         partage_fichiers.demarrer_auto(_install, log)
     except Exception as _e6:
         log("Partage : ignore :", _e6)
+    # Orchestre multi-agents (memoire, securite, analyse) : seulement les phrases qui commencent par "mission".
+    # Isole : s'il manque le dossier orchestre_dev (ex. autre PC) ou en cas d'erreur, Jarvis demarre quand meme.
+    try:
+        _orch = os.path.join(_ici, 'orchestre_dev')
+        if os.path.isdir(_orch):
+            if _orch not in sys.path:
+                sys.path.append(_orch)
+            import branchement_test as _bt
+            _bt.brancher(sys.modules[__name__], _orch, fichier_conv=os.path.join(_install, 'historique_conversations.json'))
+    except Exception as _e7:
+        log("Orchestre : ignore :", _e7)
+    try:
+        import visage as _vs
+        if _vs.actif():
+            _vs.gardien(log).demarrer()
+            log("Visage : controle actif (camera surveillee, ordres du micro seulement).")
+    except Exception as _e8:
+        log("Visage : ignore :", _e8)
     try:
         main()
     except Exception:

@@ -213,6 +213,9 @@ def creer_fichier_bureau(demande, parler):
             code = r.split("CODE:", 1)[1].strip() if "CODE:" in r else r
             code = re.sub(r"^```[a-zA-Z0-9]*\r?\n", "", code)
             code = re.sub(r"\r?\n```$", "", code).strip()
+            # le modele recopie parfois les consignes apres le code : on coupe a la fermeture du bloc ``` ou au debut des regles
+            code = re.split(r"\r?\n[ \t]*```", code, maxsplit=1)[0]
+            code = re.split(r"\r?\nREGLES OBLIGATOIRES", code, maxsplit=1)[0].strip()
 
             if not nom.endswith(".py"):
                 break                      # page web ou autre : pas de test possible

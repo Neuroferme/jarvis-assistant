@@ -135,13 +135,31 @@ def _recherche_web_ddgs(requete, log_fn=None):
             return ""
     try:
         q_web = re.sub(r"\bhaumont\b", "Hautmont", requete, flags=re.I)
+        _nb_res = 5
+        if re.search(r"\b(cin[ée]mas?|films?\s+(?:à|a)\s+l'affiche|s[ée]ances?)\b", q_web, re.I):
+            q_web += " séances aujourd'hui horaires allociné"          # cinema : on vise les horaires, pas les articles
+            if not re.search(r"\b(hautmont|maubeuge)\b", q_web, re.I):
+                q_web += " Hautmont Maubeuge"
+            _nb_res = 8
         if re.search(r"\b(m[ée]t[ée]o|temp[ée]rature|temps qu'il fait|pluie|pr[ée]visions)\b", q_web, re.I) and not re.search(r"\bhautmont\b", q_web, re.I):
             _n2, _v2 = _reglages_perso()
             _v2 = _v2 or ("Hautmont" if _n2 == "Virus" else "")
             if _v2:
                 q_web += " " + _v2 + " France"
-        with DDGS() as ddgs:
-            res = list(ddgs.text(q_web, region="fr-fr", max_results=5))
+        _essais = [q_web]
+        if _nb_res == 8:                  # cinema : si la recherche chargee ne donne rien, on retente avec des phrases simples
+            _essais += ["cinéma Maubeuge films à l'affiche", "séances cinéma Maubeuge aujourd'hui", "programme cinéma Maubeuge"]
+        res = []
+        for _qe in _essais:
+            try:
+                with DDGS() as ddgs:
+                    res = list(ddgs.text(_qe, region="fr-fr", max_results=_nb_res))
+            except Exception as _ee:
+                res = []
+                if log_fn:
+                    log_fn("Recherche web : essai sans resultat (%s)" % _qe[:40], str(_ee)[:60])
+            if res:
+                break
         return "\n".join(f"- {r.get('title','')} : {r.get('body','')}" for r in res if r.get("title") or r.get("body"))
     except Exception as e:
         if log_fn:
@@ -230,7 +248,7 @@ def demander_gemini_direct(question, parler_fn, nettoyer_fn=None, log_fn=None, a
         if log_fn:
             log_fn("Recherche web DDGS :", "OK" if web else "vide")
         _n, _vl = _reglages_perso()
-        sys_txt = "Tu es l'IA de renfort de Jarvis pour " + _n + (" (" + _vl + ", France)" if _vl else (" (Hautmont, France)" if _n == "Virus" else "")) + ". Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Utilise en priorité les résultats Internet ci-dessous."
+        sys_txt = "Tu es Jarvis, l'assistant vocal de " + _n + (" (" + _vl + ", France)" if _vl else (" (Hautmont, France)" if _n == "Virus" else "")) + ". Réponds en 2 à 4 phrases courtes orales, sans code, sans liste, sans markdown, sans parenthèse, sans URL. Ne te présente jamais, ne dis pas bonjour ni salut, ne dis jamais que tu es une IA, un renfort ou un modèle. Quand tu cites plusieurs titres (films, chansons, lieux), mets une virgule après chaque titre et fais une courte pause entre eux. Utilise en priorité les résultats Internet ci-dessous."
         extra = ("\n\nRésultats Internet en direct :\n" + web) if web else ""
         if re.search(r"\b(bug|erreur|plante|marche pas|coince|lent|log|micro|avatar)\b", q, re.I):
             logs = _lire_logs_recents(10)
@@ -256,6 +274,7 @@ def demander_gemini_direct(question, parler_fn, nettoyer_fn=None, log_fn=None, a
                 raise
         parts = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [])
         brut = "\n".join(p.get("text", "") for p in parts).strip()
+        brut = re.sub(r"[^.!?\n]*\b(?:IA|I\.A\.)\s+de\s+renfort\b[^.!?\n]*[.!?]?\s*", "", brut, flags=re.I).strip() or brut   # jamais « l'IA de renfort » a voix haute
         if est_cmd:
             obj = json.loads(brut)
             exp = str(obj.get("explication") or "J'ai préparé la commande.").strip()

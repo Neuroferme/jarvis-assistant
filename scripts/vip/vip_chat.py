@@ -16,6 +16,8 @@ F_OUT = os.path.join(DOSSIER, "chat_sortant.jsonl")
 F_VIVANT = os.path.join(DOSSIER, "chat_vivant.txt")
 F_VOIX = os.path.join(DOSSIER, "chat_voix.txt")
 F_MICRO = os.path.join(DOSSIER, "chat_micro.txt")
+F_FENETRE = os.path.join(DOSSIER, "chat_fenetre.txt")     # la fenetre y ecrit qu'elle est ouverte (Jarvis ne la rouvre pas en double)
+F_FERMER = os.path.join(DOSSIER, "chat_fermer.txt")       # « ferme le chat » : Jarvis y ecrit l'heure de la demande
 def _nom():
     try:
         n = json.load(open(os.path.join(DOSSIER, "reglages_assistant.json"), encoding="utf-8")).get("nom_assistant")
@@ -64,6 +66,7 @@ class Chat:
         w.minsize(540, 520)
         w.resizable(True, True)
         self.msgs = lire()
+        self.demarre = time.time()
         h = tk.Frame(w, bg=FOND)
         h.pack(fill="x", padx=20, pady=(18, 8))
         av = tk.Canvas(h, width=54, height=54, bg=FOND, highlightthickness=0)
@@ -150,6 +153,13 @@ class Chat:
 
     def sonder(self):
         """Toutes les 0,4 s : regarde si Jarvis a répondu, et si Jarvis est lancé."""
+        try:
+            ecrire_reglage(F_FENETRE, str(time.time()))
+            if float(lire_reglage(F_FERMER, "0")) > self.demarre:      # « ferme le chat » dit apres l'ouverture de cette fenetre
+                self.w.destroy()
+                return
+        except Exception:
+            pass
         try:
             vivant = self.jarvis_vivant()
             self.etat.configure(text="● " + NOM_ASSISTANT + " est là" if vivant else "● " + NOM_ASSISTANT + " n'est pas lancé", fg="#3ddc84" if vivant else AMBRE)
